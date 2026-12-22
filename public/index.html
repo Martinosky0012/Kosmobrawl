@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KOSMOBRAWL // Dark Space .io</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Fullscreen PixiJS Dark-Space Viewport -->
+  <div id="game-root"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- TITLE / QUICK LAUNCH OVERLAY -->
+  <div id="title-screen" class="overlay-center">
+    <div class="title-block">
+      <div class="sector-tag">
+        <span class="pulse-dot"></span>
+        <span>DEEP SECTOR 09 // LIVE MULTIPLAYER</span>
+      </div>
+      <h1 class="game-logo">KOSMOBRAWL</h1>
+      <p class="game-tagline">MINE RARE ORES &bull; SURVIVE ASTEROIDS &bull; OUTGUN PILOTS</p>
+    </div>
+
+    <div class="launch-panel">
+      <div class="input-row">
+        <label for="pilot-name" class="field-label">PILOT CALLSIGN</label>
+        <input id="pilot-name" type="text" maxlength="16" placeholder="ENTER CALLSIGN..." autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="color-row">
+        <span class="field-label">HULL PAINT</span>
+        <div id="color-picker" class="color-picker"></div>
+      </div>
+
+      <button id="btn-launch" class="btn-launch" type="button">
+        <span>[ LAUNCH SHIP ]</span>
+      </button>
+
+      <div class="controls-strip">
+        <span><b>WASD</b> MOVE</span>
+        <span><b>1-5</b> EQUIP / 2x+E UPGRADE</span>
+        <span><b>Q</b> PATCH HULL</span>
+        <span><b>X</b> NEBULA SHIELD</span>
+        <span><b>B</b> ARMORY</span>
+      </div>
+    </div>
+
+    <div id="mineral-legend" class="mineral-legend"></div>
+  </div>
+
+  <!-- ACTIVE HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Left: Ship Telemetry -->
+    <div class="hud-panel hud-status">
+      <div class="stat-top">
+        <div class="credits-box">
+          <span class="credits-symbol">$</span>
+          <span id="hud-money">0</span>
+        </div>
+        <div class="kills-box">
+          <span class="kills-label">KILLS</span>
+          <span id="hud-kills">0</span>
+        </div>
+      </div>
+
+      <div class="hp-wrap">
+        <div class="hp-header">
+          <span>HULL INTEGRITY</span>
+          <span id="hud-hp-text">100 / 100</span>
+        </div>
+        <div class="hp-track">
+          <div id="hud-hp-fill" class="hp-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="weapon-readout">
+        <span class="weapon-tag">WEAPON</span>
+        <span id="hud-weapon-name" class="weapon-value">PULSE LASER</span>
+      </div>
+    </div>
+
+    <!-- Top Center: Event & Kill Feed -->
+    <div id="event-feed" class="event-feed"></div>
+
+    <!-- Top Right: Leaderboard -->
+    <div class="hud-panel hud-board">
+      <div class="board-title">
+        <span>SECTOR LEADERS</span>
+        <span id="hud-online" class="online-badge">0 SHIPS</span>
+      </div>
+      <ol id="leaderboard-list" class="board-list"></ol>
+    </div>
+
+    <!-- Bottom Left: Separated Patch Hull Quick-Heal + Hint -->
+    <div class="hud-bottom-left">
+      <button id="btn-hud-heal" class="btn-hud-heal ready" type="button">
+        <div class="heal-row">
+          <span class="keycap heal-key">Q</span>
+          <span class="heal-name">PATCH HULL</span>
+          <span id="hud-heal-cost" class="heal-cost">FULL</span>
+        </div>
+        <div id="hud-heal-sub" class="heal-sub">HULL AT 100% &bull; HEALS 40%</div>
+        <div class="heal-bar-track">
+          <div id="hud-heal-bar" class="heal-bar-fill" style="width: 100%;"></div>
+        </div>
+      </button>
+      <div class="hud-hint">
+        <b>1-5</b> EQUIP &bull; <b>2x KEY</b> UPGRADE WEAPON &bull; <b>HOVER</b> SCAN
+      </div>
+    </div>
+
+    <!-- Bottom Center: Space-Tech Weapon Hotbar + Separated Upgrade Square -->
+    <div id="weapon-hotbar-wrap" class="hotbar-wrap">
+      <div id="hotbar-label" class="hotbar-label">PULSE LASER</div>
+      <div class="hotbar-row">
+        <div id="weapon-hotbar" class="weapon-hotbar"></div>
+        <button id="hotbar-upgrade-slot" class="hotbar-upgrade-slot hidden" type="button" title="Press E or click to upgrade weapon"></button>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Nebula Shield + Armory Button + Radar -->
+    <div class="hud-bottom-right">
+      <button id="btn-shield" class="btn-shield ready" type="button">
+        <div class="shield-row">
+          <span class="keycap shield-key">X</span>
+          <span class="shield-name">NEBULA SHIELD</span>
+          <span id="shield-state" class="shield-state">READY</span>
+        </div>
+        <div id="shield-sub" class="shield-sub">SAFE FARM &bull; &le;20% LEADER</div>
+        <div class="shield-bar-track">
+          <div id="shield-bar-fill" class="shield-bar-fill" style="width: 100%;"></div>
+        </div>
+      </button>
+
+      <button id="btn-shop-toggle" class="btn-shop-toggle" type="button">
+        <span class="keycap">B</span>
+        <span>ARMORY</span>
+        <span id="shop-dot" class="shop-dot hidden"></span>
+      </button>
+      <div class="radar-frame">
+        <canvas id="minimap" width="136" height="136"></canvas>
+        <div class="radar-label">RADAR</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WEAPON ARMORY DRAWER -->
+  <aside id="shop-drawer" class="shop-drawer hidden">
+    <div class="shop-header">
+      <div>
+        <div class="shop-title">SHIP ARMORY</div>
+        <div class="shop-sub">CREDITS: $<span id="shop-money">0</span></div>
+      </div>
+      <button id="btn-shop-close" class="btn-icon" type="button">&times;</button>
+    </div>
+
+    <div class="shop-section-title">HULL SYSTEMS</div>
+    <div class="shop-utilities">
+      <button id="btn-buy-repair" class="util-btn" type="button">
+        <div class="util-left">
+          <div class="util-name" id="repair-name">PATCH HULL (+45 HP)</div>
+          <div class="util-sub" id="repair-sub">5s NO DAMAGE REQUIRED</div>
+        </div>
+        <div class="util-cost" id="repair-cost">$75</div>
+      </button>
+      <button id="btn-buy-hull" class="util-btn" type="button">
+        <div class="util-left">
+          <div class="util-name" id="hull-upgrade-name">REINFORCE HULL (+30 MAX)</div>
+          <div class="util-sub">SURVIVE BIGGER ASTEROIDS</div>
+        </div>
+        <div class="util-cost" id="hull-upgrade-cost">$200</div>
+      </button>
+    </div>
+
+    <div class="shop-section-title">TOOLS</div>
+    <div class="tool-card">
+      <div class="wc-top">
+        <span class="wc-name">ORE MAGNET</span>
+        <span id="magnet-level-badge" class="tool-badge">LV.0 / 5</span>
+      </div>
+      <div id="magnet-desc" class="wc-desc">Pulls nearby minerals toward your ship.</div>
+      <div id="magnet-pips" class="tool-pips"></div>
+      <div class="wc-footer">
+        <span id="magnet-stats" class="wc-stats">RANGE: 0px &rarr; 80px</span>
+        <button id="btn-buy-magnet" class="wc-btn buy" type="button">BUY $120</button>
+      </div>
+    </div>
+
+    <div class="shop-section-title">WEAPONS</div>
+    <div id="weapon-list" class="weapon-list"></div>
+  </aside>
+
+  <!-- HOVER SCANNER TOOLTIP -->
+  <div id="scanner-tooltip" class="scanner-tooltip hidden">
+    <div class="scan-header">
+      <span id="scan-dot" class="scan-dot"></span>
+      <span id="scan-title" class="scan-title">GOLD</span>
+      <span id="scan-badge" class="scan-badge">UNCOMMON</span>
+    </div>
+    <div class="scan-rows">
+      <div class="scan-row">
+        <span>SIZE</span>
+        <span id="scan-size">MEDIUM</span>
+      </div>
+      <div class="scan-row">
+        <span id="scan-metric-label">VALUE</span>
+        <span id="scan-metric-value">$74</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEATH / RESPAWN SCREEN -->
+  <div id="death-screen" class="overlay-center hidden">
+    <div class="death-panel">
+      <div class="death-tag">SIGNAL LOST</div>
+      <h2 class="death-title">SHIP DESTROYED</h2>
+      <p id="death-cause" class="death-cause">Crushed by Large Asteroid</p>
+
+      <div class="death-stats">
+        <div class="death-stat">
+          <span>FINAL SCORE</span>
+          <strong id="death-score">0</strong>
+        </div>
+        <div class="death-stat">
+          <span>PILOTS ELIMINATED</span>
+          <strong id="death-kills">0</strong>
+        </div>
+      </div>
+
+      <button id="btn-respawn" class="btn-launch" type="button">
+        <span>[ RELAUNCH ]</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MOBILE TOUCH CONTROLS (auto-enabled on touch devices) -->
+  <div id="touch-controls" class="touch-controls hidden">
+    <div id="touch-move-zone" class="touch-zone touch-left">
+      <div class="joystick-base" id="joy-base">
+        <div class="joystick-knob" id="joy-knob"></div>
+      </div>
+    </div>
+    <div id="touch-fire-zone" class="touch-zone touch-right">
+      <div class="fire-pad">AIM &amp; FIRE</div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/pixi/pixi.min.js"></script>
+  <script src="/shared/config.js"></script>
+  <script src="/js/sprites.js"></script>
+  <script src="/js/renderer.js"></script>
+  <script src="/js/controls.js"></script>
+  <script src="/js/main.js"></script>
+</body>
+</html>

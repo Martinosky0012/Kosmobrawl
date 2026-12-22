@@ -1,0 +1,204 @@
+(function () {
+  class KosmoControls {
+    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull) {
+      this.keys = new Set();
+      this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false };
+      this.touch = {
+        active: false,
+        moveId: null,
+        fireId: null,
+        ax: 0,
+        ay: 0,
+        aimAngle: 0,
+        firing: false
+      };
+      this.onToggleShop = onToggleShop;
+      this.onKeyE = onKeyE;
+      this.onActivateShield = onActivateShield;
+      this.onSelectWeaponSlot = onSelectWeaponSlot;
+      this.onCycleWeapon = onCycleWeapon;
+      this.onPatchHull = onPatchHull;
+      this.bindEvents();
+    }
+
+    bindEvents() {
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        const code = e.code;
+        this.keys.add(code);
+        if (code === 'KeyB' && typeof this.onToggleShop === 'function') {
+          this.onToggleShop();
+        } else if (code === 'Escape' && typeof this.onToggleShop === 'function') {
+          this.onToggleShop(false);
+        } else if (code === 'KeyE' && typeof this.onKeyE === 'function') {
+          this.onKeyE();
+        } else if ((code === 'KeyX' || code === 'ShiftLeft' || code === 'ShiftRight') && typeof this.onActivateShield === 'function') {
+          this.onActivateShield();
+        } else if (code === 'KeyQ' && typeof this.onPatchHull === 'function') {
+          this.onPatchHull();
+        } else if (code.startsWith('Digit') && typeof this.onSelectWeaponSlot === 'function') {
+          const idx = parseInt(code.slice(5), 10) - 1;
+          if (idx >= 0 && idx <= 8) this.onSelectWeaponSlot(idx);
+        }
+      });
+
+      window.addEventListener('wheel', (e) => {
+        if (e.target.closest('.shop-drawer')) return;
+        if (typeof this.onCycleWeapon === 'function' && Math.abs(e.deltaY) > 4) {
+          this.onCycleWeapon(e.deltaY > 0 ? 1 : -1);
+        }
+      }, { passive: true });
+
+      window.addEventListener('keyup', (e) => {
+        this.keys.delete(e.code);
+      });
+
+      window.addEventListener('blur', () => {
+        this.keys.clear();
+        this.mouse.down = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        this.mouse.x = e.clientX;
+        this.mouse.y = e.clientY;
+      });
+
+      window.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, input, .shop-drawer, .launch-panel, .death-panel')) return;
+        this.mouse.down = true;
+      });
+
+      window.addEventListener('mouseup', () => {
+        this.mouse.down = false;
+      });
+
+      // Enable touch joysticks automatically on touch devices (Android / mobile web)
+      window.addEventListener('touchstart', () => {
+        if (!this.touch.active) {
+          this.touch.active = true;
+          const el = document.getElementById('touch-controls');
+          if (el) el.classList.remove('hidden');
+        }
+      }, { once: true, passive: true });
+
+      const moveZone = document.getElementById('touch-move-zone');
+      const fireZone = document.getElementById('touch-fire-zone');
+      const joyBase = document.getElementById('joy-base');
+      const joyKnob = document.getElementById('joy-knob');
+
+      if (moveZone && joyBase && joyKnob) {
+        const updateMove = (t) => {
+          const rect = joyBase.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = rect.width * 0.42;
+          const dx = t.clientX - cx;
+          const dy = t.clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          const clamped = Math.min(dist, maxR);
+          const ang = Math.atan2(dy, dx);
+          const nx = dist > 4 ? (Math.cos(ang) * clamped) / maxR : 0;
+          const ny = dist > 4 ? (Math.sin(ang) * clamped) / maxR : 0;
+          this.touch.ax = nx;
+          this.touch.ay = ny;
+          joyKnob.style.transform = `translate(calc(-50% + ${nx * maxR}px), calc(-50% + ${ny * maxR}px))`;
+        };
+
+        moveZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          this.touch.moveId = t.identifier;
+          updateMove(t);
+        }, { passive: false });
+
+        moveZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (const t of e.changedTouches) {
+            if (t.identifier === this.touch.moveId) updateMove(t);
+          }
+        }, { passive: false });
+
+        const resetMove = (e) => {
+          for (const t of e.changedTouches) {
+            if (t.identifier === this.touch.moveId) {
+              this.touch.moveId = null;
+              this.touch.ax = 0;
+              this.touch.ay = 0;
+              joyKnob.style.transform = 'translate(-50%, -50%)';
+            }
+          }
+        };
+        moveZone.addEventListener('touchend', resetMove);
+        moveZone.addEventListener('touchcancel', resetMove);
+      }
+
+      if (fireZone) {
+        const updateFire = (t) => {
+          const rect = fireZone.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const dx = t.clientX - cx;
+          const dy = t.clientY - cy;
+          if (Math.hypot(dx, dy) > 8) {
+            this.touch.aimAngle = Math.atan2(dy, dx);
+          }
+          this.touch.firing = true;
+        };
+
+        fireZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          this.touch.fireId = t.identifier;
+          updateFire(t);
+        }, { passive: false });
+
+        fireZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (const t of e.changedTouches) {
+            if (t.identifier === this.touch.fireId) updateFire(t);
+          }
+        }, { passive: false });
+
+        const resetFire = (e) => {
+          for (const t of e.changedTouches) {
+            if (t.identifier === this.touch.fireId) {
+              this.touch.fireId = null;
+              this.touch.firing = false;
+            }
+          }
+        };
+        fireZone.addEventListener('touchend', resetFire);
+        fireZone.addEventListener('touchcancel', resetFire);
+      }
+    }
+
+    getInput(selfPos, renderer) {
+      let ax = 0;
+      let ay = 0;
+
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ay -= 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ay += 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) ax -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) ax += 1;
+
+      if (this.touch.moveId !== null) {
+        ax = this.touch.ax;
+        ay = this.touch.ay;
+      }
+
+      let angle = this.touch.aimAngle;
+      if (!this.touch.active || this.touch.fireId === null) {
+        if (selfPos && renderer) {
+          const worldMouse = renderer.screenToWorld(this.mouse.x, this.mouse.y);
+          angle = Math.atan2(worldMouse.y - selfPos.y, worldMouse.x - selfPos.x);
+        }
+      }
+
+      const firing = this.mouse.down || this.keys.has('Space') || this.touch.firing;
+      return { ax, ay, angle, firing };
+    }
+  }
+
+  window.KosmoControls = KosmoControls;
+})();

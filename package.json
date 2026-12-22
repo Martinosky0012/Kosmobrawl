@@ -1,0 +1,15 @@
+{
+  "name": "kosmobrawl",
+  "version": "0.1.0",
+  "description": "Kosmobrawl - 2D multiplayer dark-space mineral mining & PvP .io game",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pixi.js": "^8.6.6",
+    "socket.io": "^4.8.1"
+  }
+}
