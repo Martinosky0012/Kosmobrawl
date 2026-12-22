@@ -78,6 +78,7 @@ const required = [
   'js/sprites.js',
   'js/renderer.js',
   'js/controls.js',
+  'js/music.js',
   'js/main.js'
 ];
 for (const rel of required) {

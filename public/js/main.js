@@ -112,10 +112,50 @@
     hotbarLabel: document.getElementById('hotbar-label'),
     hotbarUpgradeSlot: document.getElementById('hotbar-upgrade-slot'),
 
+    btnMusicToggle: document.getElementById('btn-music-toggle'),
+    musicVolume: document.getElementById('music-volume'),
+
     minimap: document.getElementById('minimap')
   };
 
   const minimapCtx = ui.minimap.getContext('2d');
+
+  // Original Pixel-Zen Web Audio soundtrack ("Starlight Zen")
+  const music = window.KosmoMusic ? new window.KosmoMusic() : null;
+
+  function renderMusicUi() {
+    if (!music || !ui.btnMusicToggle || !ui.musicVolume) return;
+    const st = music.getState();
+    ui.btnMusicToggle.textContent = st.muted ? '♪ MUTE' : '♪ ZEN';
+    ui.btnMusicToggle.classList.toggle('muted', st.muted);
+    ui.musicVolume.value = String(Math.round(st.volume * 100));
+  }
+
+  function handleToggleMusic() {
+    if (!music) return;
+    music.toggleMute();
+    renderMusicUi();
+  }
+
+  if (music) {
+    renderMusicUi();
+    if (ui.btnMusicToggle) ui.btnMusicToggle.addEventListener('click', handleToggleMusic);
+    if (ui.musicVolume) {
+      ui.musicVolume.addEventListener('input', (e) => {
+        music.setVolume(Number(e.target.value) / 100);
+        renderMusicUi();
+      });
+    }
+    const unlockOnce = () => {
+      music.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+    window.addEventListener('touchstart', unlockOnce, { passive: true });
+  }
 
   // State
   const isNativeMobile = Boolean(
@@ -619,7 +659,8 @@
     onCycleWeapon: (dir) => cycleOwnedWeapon(dir),
     onPatchHull: () => triggerPatchHull(),
     onToggleInventory: (force) => toggleInventory(force),
-    onInteract: () => triggerInteract()
+    onInteract: () => triggerInteract(),
+    onToggleMusic: () => handleToggleMusic()
   });
 
   function applyModeHudChrome() {
@@ -649,6 +690,8 @@
     renderer.clearWorldEntities();
     lastHotbarKey = '';
     lastShopKey = '';
+    document.body.classList.remove('in-game');
+    if (music) music.setDocked(false);
     syncTouchControlsVisibility();
     setTitleMode(gameMode);
   }
@@ -674,6 +717,7 @@
       ui.titleScreen.classList.add('hidden');
       ui.deathScreen.classList.add('hidden');
       ui.hud.classList.remove('hidden');
+      document.body.classList.add('in-game');
       latestSnapshot = spWorld.getSnapshot();
       updateHud(latestSnapshot);
       syncTouchControlsVisibility();
@@ -708,6 +752,8 @@
           ui.titleScreen.classList.add('hidden');
           ui.deathScreen.classList.add('hidden');
           ui.hud.classList.remove('hidden');
+          document.body.classList.add('in-game');
+          if (music) music.setDocked(false);
           toggleShop(false);
           syncTouchControlsVisibility();
         }
@@ -745,6 +791,7 @@
     inGame = true;
     ui.deathScreen.classList.add('hidden');
     ui.hud.classList.remove('hidden');
+    document.body.classList.add('in-game');
     latestSnapshot = spWorld.getSnapshot();
     updateHud(latestSnapshot);
     syncTouchControlsVisibility();
@@ -830,6 +877,8 @@
           ui.inventoryDrawer.classList.add('hidden');
           ui.baseModal.classList.add('hidden');
           ui.hud.classList.add('hidden');
+          document.body.classList.remove('in-game');
+          if (music) music.setDocked(false);
           ui.deathCause.textContent = ev.cause;
           if (gameMode === 'sp') {
             ui.deathStat1Label.textContent = 'UNSOLD CARGO LOST';
@@ -1275,6 +1324,7 @@
     } else {
       ui.contextActionPill.classList.add('hidden');
     }
+    if (music) music.setDocked(Boolean(sp.nearStation));
   }
 
   function renderInventoryDrawer(snapshot) {

@@ -1,6 +1,6 @@
 (function () {
   class KosmoControls {
-    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull, onToggleInventory, onInteract) {
+    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull, onToggleInventory, onInteract, onToggleMusic) {
       if (onToggleShop && typeof onToggleShop === 'object') {
         const opts = onToggleShop;
         this.onToggleShop = opts.onToggleShop;
@@ -11,6 +11,7 @@
         this.onPatchHull = opts.onPatchHull;
         this.onToggleInventory = opts.onToggleInventory;
         this.onInteract = opts.onInteract;
+        this.onToggleMusic = opts.onToggleMusic;
       } else {
         this.onToggleShop = onToggleShop;
         this.onKeyE = onKeyE;
@@ -20,6 +21,7 @@
         this.onPatchHull = onPatchHull;
         this.onToggleInventory = onToggleInventory;
         this.onInteract = onInteract;
+        this.onToggleMusic = onToggleMusic;
       }
       this.keys = new Set();
       this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false };
@@ -50,6 +52,8 @@
           if (typeof this.onToggleInventory === 'function') this.onToggleInventory();
         } else if (code === 'KeyF' && typeof this.onInteract === 'function') {
           this.onInteract();
+        } else if (code === 'KeyM' && typeof this.onToggleMusic === 'function') {
+          this.onToggleMusic();
         } else if (code === 'KeyE' && typeof this.onKeyE === 'function') {
           this.onKeyE();
         } else if ((code === 'KeyX' || code === 'ShiftLeft' || code === 'ShiftRight') && typeof this.onActivateShield === 'function') {
@@ -85,7 +89,7 @@
 
       window.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
-        if (e.target.closest('button, input, .shop-drawer, .base-modal, .inventory-drawer, .context-action-pill, .sp-sector-panel, .launch-panel, .death-panel')) return;
+        if (e.target.closest('button, input, .music-widget, .shop-drawer, .base-modal, .inventory-drawer, .context-action-pill, .sp-sector-panel, .launch-panel, .death-panel')) return;
         this.mouse.down = true;
       });
 

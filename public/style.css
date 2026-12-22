@@ -2283,3 +2283,59 @@ html, body {
     height: 96px;
   }
 }
+
+/* ==================== V0.3.3 PIXEL-ZEN MUSIC WIDGET ==================== */
+.music-widget {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: rgba(7, 11, 20, 0.86);
+  border: 1px solid #294169;
+  pointer-events: auto;
+  transition: left 0.16s ease;
+}
+
+body.in-game .music-widget {
+  left: 274px;
+}
+
+.btn-music-toggle {
+  background: transparent;
+  border: none;
+  color: var(--cyan);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  cursor: pointer;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.btn-music-toggle.muted {
+  color: var(--muted);
+}
+
+.music-volume {
+  width: 58px;
+  height: 4px;
+  accent-color: #5ef2ff;
+  cursor: pointer;
+}
+
+@media (max-height: 540px) {
+  .music-widget {
+    top: 8px;
+    left: 10px;
+    padding: 4px 7px;
+  }
+  body.in-game .music-widget {
+    left: 206px;
+  }
+  .music-volume {
+    width: 44px;
+  }
+}

@@ -14,6 +14,12 @@
   <div id="game-root"></div>
   <div class="scanlines" aria-hidden="true"></div>
 
+  <!-- COMPACT MUSIC WIDGET (KEY M) -->
+  <div id="music-widget" class="music-widget">
+    <button id="btn-music-toggle" class="btn-music-toggle" type="button" title="Toggle music [M]">♪ ZEN</button>
+    <input id="music-volume" class="music-volume" type="range" min="0" max="100" value="45" aria-label="Music volume" />
+  </div>
+
   <!-- TITLE / QUICK LAUNCH OVERLAY -->
   <div id="title-screen" class="overlay-center">
     <div class="title-block">
@@ -354,6 +360,7 @@
   <script src="/js/singleplayerWorld.js"></script>
   <script src="/js/renderer.js"></script>
   <script src="/js/controls.js"></script>
+  <script src="/js/music.js"></script>
   <script src="/js/mobile-env.js"></script>
   <script src="/js/main.js"></script>
 </body>

@@ -4,6 +4,17 @@ All gameplay, balance, UI, and engine updates are logged here.
 
 ---
 
+## v0.3.3 — Original Pixel-Zen Soundtrack ("Starlight Zen")
+*Date: 2026-12-22*
+
+### Procedural Web Audio Music Engine
+* Added **`public/js/music.js`** (`KosmoMusic`) playing an original 8-bar pixel-zen space-electronic instrumental (`114 BPM`, `D Major / B Minor`, zero vocals, zero external audio files — works 100% offline in both Web and Android APK).
+* Layers warm detuned zen pads, a crystalline bit-quantized pixel arpeggio & melody, soft syncopated sub-bass, a meditative kick, delicate stepped pixel-noise hi-hat ticks/shimmer, and dotted-8th cosmic delay.
+* **ISS Base Acoustics:** Automatically softens through a cozy low-pass filter (`4800 Hz → 1450 Hz`) while docked inside the ISS safe zone.
+* Added a compact top-bar **♪ ZEN / MUTE** toggle + volume slider (hotkey **`M`**) saved to `localStorage`.
+
+---
+
 ## v0.3.2 — Android APK Support & GitHub Auto-Build
 *Date: 2026-12-22*
 
