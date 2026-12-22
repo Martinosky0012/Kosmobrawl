@@ -81,6 +81,17 @@
         glow: 0xe07a3d,
         rarity: 'Common'
       },
+      redstone: {
+        id: 'redstone',
+        name: 'Redstone',
+        baseValue: 28,
+        weight: 0,
+        color: '#ff3b4e',
+        colorInt: 0xff3b4e,
+        highlight: '#ff9ea7',
+        glow: 0xff2842,
+        rarity: 'Conductive'
+      },
       gold: {
         id: 'gold',
         name: 'Gold',
@@ -124,6 +135,17 @@
         highlight: '#e3ffba',
         glow: 0x6bff2b,
         rarity: 'Radioactive'
+      },
+      antimatter: {
+        id: 'antimatter',
+        name: 'Antimatter',
+        baseValue: 360,
+        weight: 0,
+        color: '#d64cff',
+        colorInt: 0xd64cff,
+        highlight: '#f7d4ff',
+        glow: 0xc22bff,
+        rarity: 'Singularity'
       }
     },
 
@@ -262,6 +284,426 @@
         colorInt: 0x7dff3a,
         desc: 'Radioactive orbs that burst on impact.'
       }
+    },
+
+    SINGLEPLAYER: {
+      WORLD_WIDTH: 4200,
+      WORLD_HEIGHT: 4200,
+      MAX_MINERALS: 115,
+      STATION: {
+        radius: 135,
+        dockRadius: 230,
+        safeZoneRadius: 340,
+        healPerSec: 8,
+        repairCostFlat: 0
+      },
+      PORTAL: {
+        radius: 64,
+        interactRadius: 125
+      },
+      LEVELING: {
+        maxLevel: 30,
+        xpBase: 80,
+        xpGrowth: 1.42,
+        hpPerLevel: 15,
+        dmgPctPerLevel: 0.06
+      },
+      SHIELD: {
+        REGEN_DELAY_MS: 2200,
+        STATION_REGEN_MULT: 3.0
+      },
+      SHIPS: {
+        scout: {
+          id: 'scout',
+          name: 'MK-I Star Scout',
+          price: 0,
+          baseHp: 100,
+          speedMult: 1.00,
+          baseShield: 30,
+          baseShieldRegen: 3,
+          scale: 1.18,
+          desc: 'Balanced starter starfighter with a light energy deflector.'
+        },
+        interceptor: {
+          id: 'interceptor',
+          name: 'MK-II Nova Interceptor',
+          price: 650,
+          baseHp: 145,
+          speedMult: 1.14,
+          baseShield: 65,
+          baseShieldRegen: 5,
+          scale: 1.24,
+          desc: 'Swept-wing dart built for rapid ore runs and fast flanking.'
+        },
+        vanguard: {
+          id: 'vanguard',
+          name: 'MK-III Ares Vanguard',
+          price: 1900,
+          baseHp: 215,
+          speedMult: 1.22,
+          baseShield: 125,
+          baseShieldRegen: 9,
+          scale: 1.32,
+          desc: 'Twin-prong assault hull with reinforced plating and mid-tier shields.'
+        },
+        titan_cruiser: {
+          id: 'titan_cruiser',
+          name: 'MK-IV Hercules Cruiser',
+          price: 4600,
+          baseHp: 320,
+          speedMult: 1.30,
+          baseShield: 220,
+          baseShieldRegen: 15,
+          scale: 1.40,
+          desc: 'Heavy armored corvette equipped with dual shield emitters.'
+        },
+        singularity: {
+          id: 'singularity',
+          name: 'MK-V Void Dreadnought',
+          price: 10500,
+          baseHp: 460,
+          speedMult: 1.42,
+          baseShield: 360,
+          baseShieldRegen: 24,
+          scale: 1.48,
+          desc: 'Apex antimatter flagship with top-tier speed, hull, and shielding.'
+        }
+      },
+      UPGRADES: {
+        speed: {
+          id: 'speed',
+          name: 'Thruster Drive',
+          desc: 'Boosts ship acceleration and top cruising speed.',
+          levels: [
+            { level: 0, label: 'Stock', price: 0, mult: 1.00 },
+            { level: 1, label: 'Lv.1 Ion', price: 160, mult: 1.14 },
+            { level: 2, label: 'Lv.2 Pulse', price: 400, mult: 1.28 },
+            { level: 3, label: 'Lv.3 Nova', price: 900, mult: 1.42 },
+            { level: 4, label: 'Lv.4 Warp', price: 1850, mult: 1.56 },
+            { level: 5, label: 'Lv.5 Slipstream', price: 3400, mult: 1.72 }
+          ]
+        },
+        cargo: {
+          id: 'cargo',
+          name: 'Cargo Hold',
+          desc: 'Expands total ore & salvage units you can carry back to base.',
+          levels: [
+            { level: 0, label: 'Stock', price: 0, capacity: 24 },
+            { level: 1, label: 'Lv.1 Bay', price: 140, capacity: 42 },
+            { level: 2, label: 'Lv.2 Hauler', price: 360, capacity: 66 },
+            { level: 3, label: 'Lv.3 Freighter', price: 820, capacity: 98 },
+            { level: 4, label: 'Lv.4 Vault', price: 1700, capacity: 140 },
+            { level: 5, label: 'Lv.5 Leviathan', price: 3200, capacity: 200 }
+          ]
+        },
+        extractor: {
+          id: 'extractor',
+          name: 'Mining Extractor',
+          desc: 'Increases market sell payout and damage dealt to asteroids.',
+          levels: [
+            { level: 0, label: 'Stock', price: 0, sellBonusPct: 0, asteroidDmgMult: 1.0 },
+            { level: 1, label: 'Lv.1 Refinery', price: 180, sellBonusPct: 0.15, asteroidDmgMult: 1.3 },
+            { level: 2, label: 'Lv.2 Smelter', price: 440, sellBonusPct: 0.30, asteroidDmgMult: 1.65 },
+            { level: 3, label: 'Lv.3 Resonance', price: 980, sellBonusPct: 0.48, asteroidDmgMult: 2.05 },
+            { level: 4, label: 'Lv.4 Singularity', price: 2000, sellBonusPct: 0.68, asteroidDmgMult: 2.5 },
+            { level: 5, label: 'Lv.5 Quantum', price: 3600, sellBonusPct: 0.90, asteroidDmgMult: 3.0 }
+          ]
+        },
+        shieldRegen: {
+          id: 'shieldRegen',
+          name: 'Shield Regenerator',
+          desc: 'Increases automatic shield regeneration per second.',
+          levels: [
+            { level: 0, label: 'Stock', price: 0, flatBonus: 0, mult: 1.00 },
+            { level: 1, label: 'Capacitor', price: 220, flatBonus: 4, mult: 1.20 },
+            { level: 2, label: 'Dynamo', price: 540, flatBonus: 9, mult: 1.45 },
+            { level: 3, label: 'Flux Core', price: 1180, flatBonus: 16, mult: 1.75 },
+            { level: 4, label: 'Aegis Grid', price: 2400, flatBonus: 26, mult: 2.15 },
+            { level: 5, label: 'Singularity Matrix', price: 4600, flatBonus: 40, mult: 2.65 }
+          ]
+        }
+      },
+      EXTRA_WEAPONS: {
+        antimatter: {
+          id: 'antimatter',
+          name: 'Antimatter Cannon',
+          price: 4800,
+          damage: 118,
+          splashRadius: 92,
+          splashDamage: 48,
+          fireRateMs: 460,
+          projectileSpeed: 840,
+          projectileRadius: 9,
+          lifetimeMs: 1500,
+          pellets: 2,
+          spread: 0.09,
+          parallelOffset: 8,
+          color: '#d64cff',
+          colorInt: 0xd64cff,
+          desc: 'Twin void-matter charges that detonate in violent rifts.'
+        }
+      },
+      ITEMS: {
+        copper: { id: 'copper', category: 'mineral', name: 'Copper', color: '#e07a3d', colorInt: 0xe07a3d, value: 10 },
+        redstone: { id: 'redstone', category: 'mineral', name: 'Redstone', color: '#ff3b4e', colorInt: 0xff3b4e, value: 28 },
+        titanium: { id: 'titanium', category: 'mineral', name: 'Titanium', color: '#b8d0e8', colorInt: 0xb8d0e8, value: 68 },
+        diamond: { id: 'diamond', category: 'mineral', name: 'Diamond', color: '#5ef2ff', colorInt: 0x5ef2ff, value: 155 },
+        antimatter: { id: 'antimatter', category: 'mineral', name: 'Antimatter', color: '#d64cff', colorInt: 0xd64cff, value: 360 },
+        rust_scrap: { id: 'rust_scrap', category: 'scrap', name: 'Drone Scrap', color: '#d99259', colorInt: 0xd99259, value: 18 },
+        circuit_core: { id: 'circuit_core', category: 'scrap', name: 'Redstone Circuit', color: '#ff4d5e', colorInt: 0xff4d5e, value: 48 },
+        aegis_alloy: { id: 'aegis_alloy', category: 'scrap', name: 'Titan Alloy', color: '#7dc4ff', colorInt: 0x7dc4ff, value: 115 },
+        void_crystal: { id: 'void_crystal', category: 'scrap', name: 'Singularity Core', color: '#d64cff', colorInt: 0xd64cff, value: 275 },
+        quantum_cell: { id: 'quantum_cell', category: 'scrap', name: 'Quantum Cell', color: '#5ef2ff', colorInt: 0x5ef2ff, value: 180 }
+      },
+      ENEMIES: {
+        harvester_beetle: {
+          id: 'harvester_beetle',
+          name: 'Ore Beetle',
+          behavior: 'passive',
+          radius: 20,
+          baseHp: 58,
+          hpPerLv: 22,
+          baseSpeed: 96,
+          chaseSpeed: 155,
+          aggroRadius: 320,
+          attackRange: 250,
+          baseDamage: 8,
+          dmgPerLv: 3,
+          fireRateMs: 1350,
+          projSpeed: 390,
+          projColor: '#ffad5e',
+          projColorInt: 0xffad5e,
+          xpBase: 28,
+          xpPerLv: 12,
+          drops: ['rust_scrap'],
+          color: '#e09a52',
+          colorInt: 0xe09a52
+        },
+        patrol_orb: {
+          id: 'patrol_orb',
+          name: 'Patrol Orb',
+          behavior: 'hostile',
+          radius: 21,
+          baseHp: 64,
+          hpPerLv: 26,
+          baseSpeed: 115,
+          chaseSpeed: 185,
+          aggroRadius: 360,
+          attackRange: 310,
+          baseDamage: 10,
+          dmgPerLv: 4,
+          fireRateMs: 1150,
+          projSpeed: 460,
+          projColor: '#ff5268',
+          projColorInt: 0xff5268,
+          xpBase: 36,
+          xpPerLv: 15,
+          drops: ['rust_scrap'],
+          color: '#ff6470',
+          colorInt: 0xff6470
+        },
+        circuit_mite: {
+          id: 'circuit_mite',
+          name: 'Circuit Mite',
+          behavior: 'passive',
+          radius: 22,
+          baseHp: 110,
+          hpPerLv: 34,
+          baseSpeed: 105,
+          chaseSpeed: 175,
+          aggroRadius: 340,
+          attackRange: 280,
+          baseDamage: 14,
+          dmgPerLv: 4,
+          fireRateMs: 1100,
+          projSpeed: 470,
+          projColor: '#ff4257',
+          projColorInt: 0xff4257,
+          xpBase: 52,
+          xpPerLv: 18,
+          drops: ['circuit_core'],
+          color: '#ff4d63',
+          colorInt: 0xff4d63
+        },
+        turret_crawler: {
+          id: 'turret_crawler',
+          name: 'Hex Crawler',
+          behavior: 'hostile',
+          radius: 26,
+          baseHp: 145,
+          hpPerLv: 45,
+          baseSpeed: 88,
+          chaseSpeed: 142,
+          aggroRadius: 400,
+          attackRange: 350,
+          baseDamage: 12,
+          dmgPerLv: 4,
+          pellets: 3,
+          spread: 0.24,
+          fireRateMs: 1400,
+          projSpeed: 450,
+          projColor: '#ff7043',
+          projColorInt: 0xff7043,
+          xpBase: 68,
+          xpPerLv: 22,
+          drops: ['circuit_core', 'aegis_alloy'],
+          color: '#ff7e52',
+          colorInt: 0xff7e52
+        },
+        titan_sentinel: {
+          id: 'titan_sentinel',
+          name: 'Titan Sentinel',
+          behavior: 'hostile',
+          radius: 29,
+          baseHp: 215,
+          hpPerLv: 62,
+          baseSpeed: 102,
+          chaseSpeed: 165,
+          aggroRadius: 430,
+          attackRange: 390,
+          baseDamage: 20,
+          dmgPerLv: 6,
+          pellets: 2,
+          spread: 0.12,
+          fireRateMs: 1050,
+          projSpeed: 540,
+          projColor: '#5eb8ff',
+          projColorInt: 0x5eb8ff,
+          xpBase: 105,
+          xpPerLv: 30,
+          drops: ['aegis_alloy'],
+          color: '#6ec5ff',
+          colorInt: 0x6ec5ff
+        },
+        void_wraith: {
+          id: 'void_wraith',
+          name: 'Void Wraith',
+          behavior: 'hostile',
+          radius: 30,
+          baseHp: 280,
+          hpPerLv: 82,
+          baseSpeed: 122,
+          chaseSpeed: 205,
+          aggroRadius: 460,
+          attackRange: 420,
+          baseDamage: 24,
+          dmgPerLv: 7,
+          pellets: 3,
+          spread: 0.2,
+          fireRateMs: 960,
+          projSpeed: 580,
+          projColor: '#d64cff',
+          projColorInt: 0xd64cff,
+          xpBase: 155,
+          xpPerLv: 42,
+          drops: ['void_crystal'],
+          color: '#df6bff',
+          colorInt: 0xdf6bff
+        }
+      },
+      MAPS: [
+        {
+          id: 'sector_1',
+          index: 1,
+          name: 'Jovian Copper Belt',
+          recommendedLevel: 1,
+          bgTheme: 'copper_jupiter',
+          accentColor: '#e07a3d',
+          accentInt: 0xe07a3d,
+          minerals: [
+            { type: 'copper', weight: 76 },
+            { type: 'redstone', weight: 24 }
+          ],
+          enemies: [
+            { type: 'harvester_beetle', weight: 58 },
+            { type: 'patrol_orb', weight: 42 }
+          ],
+          enemyLevelRange: [1, 2],
+          wardenType: 'patrol_orb',
+          enemyCount: 14,
+          asteroidCount: 16,
+          portals: [
+            { id: 'to_sector_2', targetMapId: 'sector_2', x: 3620, y: 580, label: 'SECTOR 2', color: '#ff3b4e', colorInt: 0xff3b4e }
+          ]
+        },
+        {
+          id: 'sector_2',
+          index: 2,
+          name: 'Ares Circuit Expanse',
+          recommendedLevel: 3,
+          bgTheme: 'mars_circuit',
+          accentColor: '#ff3b4e',
+          accentInt: 0xff3b4e,
+          minerals: [
+            { type: 'redstone', weight: 76 },
+            { type: 'titanium', weight: 24 }
+          ],
+          enemies: [
+            { type: 'circuit_mite', weight: 46 },
+            { type: 'patrol_orb', weight: 24 },
+            { type: 'turret_crawler', weight: 30 }
+          ],
+          enemyLevelRange: [3, 5],
+          wardenType: 'turret_crawler',
+          enemyCount: 16,
+          asteroidCount: 18,
+          portals: [
+            { id: 'to_sector_1', targetMapId: 'sector_1', x: 580, y: 3620, label: 'SECTOR 1', color: '#e07a3d', colorInt: 0xe07a3d },
+            { id: 'to_sector_3', targetMapId: 'sector_3', x: 3620, y: 580, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff }
+          ]
+        },
+        {
+          id: 'sector_3',
+          index: 3,
+          name: 'Hercules Titanium Reach',
+          recommendedLevel: 6,
+          bgTheme: 'hercules_constellation',
+          accentColor: '#5eb8ff',
+          accentInt: 0x5eb8ff,
+          minerals: [
+            { type: 'titanium', weight: 76 },
+            { type: 'diamond', weight: 24 }
+          ],
+          enemies: [
+            { type: 'circuit_mite', weight: 26 },
+            { type: 'turret_crawler', weight: 34 },
+            { type: 'titan_sentinel', weight: 40 }
+          ],
+          enemyLevelRange: [6, 8],
+          wardenType: 'titan_sentinel',
+          enemyCount: 18,
+          asteroidCount: 20,
+          portals: [
+            { id: 'to_sector_2', targetMapId: 'sector_2', x: 580, y: 3620, label: 'SECTOR 2', color: '#ff3b4e', colorInt: 0xff3b4e },
+            { id: 'to_sector_4', targetMapId: 'sector_4', x: 3620, y: 580, label: 'SECTOR 4', color: '#d64cff', colorInt: 0xd64cff }
+          ]
+        },
+        {
+          id: 'sector_4',
+          index: 4,
+          name: 'Antimatter Rift',
+          recommendedLevel: 9,
+          bgTheme: 'shattered_galaxy',
+          accentColor: '#d64cff',
+          accentInt: 0xd64cff,
+          minerals: [
+            { type: 'diamond', weight: 74 },
+            { type: 'antimatter', weight: 26 }
+          ],
+          enemies: [
+            { type: 'harvester_beetle', weight: 20 },
+            { type: 'titan_sentinel', weight: 36 },
+            { type: 'void_wraith', weight: 44 }
+          ],
+          enemyLevelRange: [9, 12],
+          wardenType: 'void_wraith',
+          enemyCount: 20,
+          asteroidCount: 22,
+          portals: [
+            { id: 'to_sector_3', targetMapId: 'sector_3', x: 580, y: 3620, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff }
+          ]
+        }
+      ]
     }
   };
 
@@ -290,8 +732,15 @@
     };
   };
 
+  KOSMO_CONFIG.getXpForLevel = function (level = 1) {
+    const L = KOSMO_CONFIG.SINGLEPLAYER.LEVELING;
+    const lv = Math.max(1, Number(level) || 1);
+    return Math.round(L.xpBase * Math.pow(L.xpGrowth, lv - 1));
+  };
+
   KOSMO_CONFIG.getWeaponStats = function (weaponId, level = 1) {
-    const w = KOSMO_CONFIG.WEAPONS[weaponId] || KOSMO_CONFIG.WEAPONS.pulse;
+    const spExtra = (KOSMO_CONFIG.SINGLEPLAYER && KOSMO_CONFIG.SINGLEPLAYER.EXTRA_WEAPONS) || {};
+    const w = KOSMO_CONFIG.WEAPONS[weaponId] || spExtra[weaponId] || KOSMO_CONFIG.WEAPONS.pulse;
     const U = KOSMO_CONFIG.WEAPON_UPGRADE;
     const lv = Math.max(1, Math.min(U.MAX_LEVEL, Number(level) || 1));
     const dmgMult = 1 + (lv - 1) * U.DAMAGE_PCT_PER_LEVEL;

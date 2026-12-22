@@ -1,0 +1,13 @@
+{
+  "appId": "org.kosmobrawl.app",
+  "appName": "Kosmobrawl",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#040509"
+  }
+}

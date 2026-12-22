@@ -1,0 +1,1 @@
+window.KOSMOBRAWL_NATIVE_MOBILE = false;

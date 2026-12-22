@@ -1,6 +1,26 @@
 (function () {
   class KosmoControls {
-    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull) {
+    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull, onToggleInventory, onInteract) {
+      if (onToggleShop && typeof onToggleShop === 'object') {
+        const opts = onToggleShop;
+        this.onToggleShop = opts.onToggleShop;
+        this.onKeyE = opts.onKeyE;
+        this.onActivateShield = opts.onActivateShield;
+        this.onSelectWeaponSlot = opts.onSelectWeaponSlot;
+        this.onCycleWeapon = opts.onCycleWeapon;
+        this.onPatchHull = opts.onPatchHull;
+        this.onToggleInventory = opts.onToggleInventory;
+        this.onInteract = opts.onInteract;
+      } else {
+        this.onToggleShop = onToggleShop;
+        this.onKeyE = onKeyE;
+        this.onActivateShield = onActivateShield;
+        this.onSelectWeaponSlot = onSelectWeaponSlot;
+        this.onCycleWeapon = onCycleWeapon;
+        this.onPatchHull = onPatchHull;
+        this.onToggleInventory = onToggleInventory;
+        this.onInteract = onInteract;
+      }
       this.keys = new Set();
       this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false };
       this.touch = {
@@ -12,12 +32,6 @@
         aimAngle: 0,
         firing: false
       };
-      this.onToggleShop = onToggleShop;
-      this.onKeyE = onKeyE;
-      this.onActivateShield = onActivateShield;
-      this.onSelectWeaponSlot = onSelectWeaponSlot;
-      this.onCycleWeapon = onCycleWeapon;
-      this.onPatchHull = onPatchHull;
       this.bindEvents();
     }
 
@@ -28,8 +42,14 @@
         this.keys.add(code);
         if (code === 'KeyB' && typeof this.onToggleShop === 'function') {
           this.onToggleShop();
-        } else if (code === 'Escape' && typeof this.onToggleShop === 'function') {
-          this.onToggleShop(false);
+        } else if (code === 'Escape') {
+          if (typeof this.onToggleShop === 'function') this.onToggleShop(false);
+          if (typeof this.onToggleInventory === 'function') this.onToggleInventory(false);
+        } else if (code === 'KeyI' || code === 'Tab') {
+          if (code === 'Tab') e.preventDefault();
+          if (typeof this.onToggleInventory === 'function') this.onToggleInventory();
+        } else if (code === 'KeyF' && typeof this.onInteract === 'function') {
+          this.onInteract();
         } else if (code === 'KeyE' && typeof this.onKeyE === 'function') {
           this.onKeyE();
         } else if ((code === 'KeyX' || code === 'ShiftLeft' || code === 'ShiftRight') && typeof this.onActivateShield === 'function') {
@@ -65,7 +85,7 @@
 
       window.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
-        if (e.target.closest('button, input, .shop-drawer, .launch-panel, .death-panel')) return;
+        if (e.target.closest('button, input, .shop-drawer, .base-modal, .inventory-drawer, .context-action-pill, .sp-sector-panel, .launch-panel, .death-panel')) return;
         this.mouse.down = true;
       });
 

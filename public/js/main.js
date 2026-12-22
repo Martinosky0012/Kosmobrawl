@@ -6,20 +6,52 @@
     titleScreen: document.getElementById('title-screen'),
     deathScreen: document.getElementById('death-screen'),
     hud: document.getElementById('hud'),
+    sectorTagText: document.getElementById('sector-tag-text'),
+    gameTagline: document.getElementById('game-tagline'),
+    modeMp: document.getElementById('mode-mp'),
+    modeSp: document.getElementById('mode-sp'),
+    spSaveStrip: document.getElementById('sp-save-strip'),
+    spSaveText: document.getElementById('sp-save-text'),
+    btnResetSave: document.getElementById('btn-reset-save'),
+    serverUrlRow: document.getElementById('server-url-row'),
+    serverUrlInput: document.getElementById('server-url-input'),
+    controlsStrip: document.getElementById('controls-strip'),
     pilotName: document.getElementById('pilot-name'),
     colorPicker: document.getElementById('color-picker'),
     mineralLegend: document.getElementById('mineral-legend'),
     btnLaunch: document.getElementById('btn-launch'),
+    btnLaunchText: document.getElementById('btn-launch-text'),
     btnRespawn: document.getElementById('btn-respawn'),
+    btnRespawnText: document.getElementById('btn-respawn-text'),
+    btnDeathMenu: document.getElementById('btn-death-menu'),
 
     hudMoney: document.getElementById('hud-money'),
     hudKills: document.getElementById('hud-kills'),
     hudHpText: document.getElementById('hud-hp-text'),
     hudHpFill: document.getElementById('hud-hp-fill'),
+    spShieldWrap: document.getElementById('sp-shield-wrap'),
+    hudShieldText: document.getElementById('hud-shield-text'),
+    hudShieldFill: document.getElementById('hud-shield-fill'),
     hudWeaponName: document.getElementById('hud-weapon-name'),
     hudOnline: document.getElementById('hud-online'),
+    hudBoard: document.getElementById('hud-board'),
     leaderboardList: document.getElementById('leaderboard-list'),
     eventFeed: document.getElementById('event-feed'),
+
+    spStatusBars: document.getElementById('sp-status-bars'),
+    spLvText: document.getElementById('sp-lv-text'),
+    spXpText: document.getElementById('sp-xp-text'),
+    spXpFill: document.getElementById('sp-xp-fill'),
+    spCargoText: document.getElementById('sp-cargo-text'),
+    spCargoFill: document.getElementById('sp-cargo-fill'),
+
+    spSectorPanel: document.getElementById('sp-sector-panel'),
+    spSectorName: document.getElementById('sp-sector-name'),
+    spSectorPips: document.getElementById('sp-sector-pips'),
+    spSectorOres: document.getElementById('sp-sector-ores'),
+    btnSpInv: document.getElementById('btn-sp-inv'),
+    btnSpMenu: document.getElementById('btn-sp-menu'),
+    contextActionPill: document.getElementById('context-action-pill'),
 
     btnShield: document.getElementById('btn-shield'),
     shieldState: document.getElementById('shield-state'),
@@ -32,6 +64,7 @@
     hudHealBar: document.getElementById('hud-heal-bar'),
 
     btnShopToggle: document.getElementById('btn-shop-toggle'),
+    btnShopLabel: document.getElementById('btn-shop-label'),
     btnShopClose: document.getElementById('btn-shop-close'),
     shopDrawer: document.getElementById('shop-drawer'),
     shopMoney: document.getElementById('shop-money'),
@@ -49,6 +82,18 @@
     magnetStats: document.getElementById('magnet-stats'),
     btnBuyMagnet: document.getElementById('btn-buy-magnet'),
 
+    inventoryDrawer: document.getElementById('inventory-drawer'),
+    btnInvClose: document.getElementById('btn-inv-close'),
+    invSub: document.getElementById('inv-sub'),
+    invCargoFill: document.getElementById('inv-cargo-fill'),
+    invList: document.getElementById('inv-list'),
+    invStats: document.getElementById('inv-stats'),
+
+    baseModal: document.getElementById('base-modal'),
+    baseMoney: document.getElementById('base-money'),
+    btnBaseClose: document.getElementById('btn-base-close'),
+    baseContent: document.getElementById('base-content'),
+
     tooltip: document.getElementById('scanner-tooltip'),
     scanDot: document.getElementById('scan-dot'),
     scanTitle: document.getElementById('scan-title'),
@@ -58,6 +103,8 @@
     scanMetricValue: document.getElementById('scan-metric-value'),
 
     deathCause: document.getElementById('death-cause'),
+    deathStat1Label: document.getElementById('death-stat-1-label'),
+    deathStat2Label: document.getElementById('death-stat-2-label'),
     deathScore: document.getElementById('death-score'),
     deathKills: document.getElementById('death-kills'),
 
@@ -71,6 +118,18 @@
   const minimapCtx = ui.minimap.getContext('2d');
 
   // State
+  const isNativeMobile = Boolean(
+    window.KOSMOBRAWL_NATIVE_MOBILE ||
+    (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+  );
+  let gameMode = 'mp'; // 'mp' | 'sp'
+  let spWorld = null;
+  let invOpen = false;
+  let baseModalOpen = false;
+  let baseTab = 'market';
+  let resetSaveArmed = false;
+  let resetSaveTimer = null;
+
   let selectedColorId = CONFIG.SHIP.COLORS[0].id;
   let latestSnapshot = null;
   let selfId = null;
@@ -85,17 +144,20 @@
   let upgradePreviewWeaponId = null;
   let upgradePreviewTimer = null;
 
-  const WEAPON_ORDER = Object.values(CONFIG.WEAPONS);
+  const MP_WEAPON_ORDER = Object.values(CONFIG.WEAPONS);
+  const SP_WEAPON_ORDER = [...MP_WEAPON_ORDER, ...Object.values(CONFIG.SINGLEPLAYER.EXTRA_WEAPONS)];
+  const getWeaponOrder = () => (gameMode === 'sp' ? SP_WEAPON_ORDER : MP_WEAPON_ORDER);
+  const getWeaponDef = (id) => CONFIG.WEAPONS[id] || CONFIG.SINGLEPLAYER.EXTRA_WEAPONS[id] || CONFIG.WEAPONS.pulse;
 
   function getWeaponDps(w, level = 1) {
     return CONFIG.getWeaponStats(w.id, level).dps;
   }
 
   const MAX_WEAPON_DPS = Math.max(
-    ...WEAPON_ORDER.map((w) => CONFIG.getWeaponStats(w.id, CONFIG.WEAPON_UPGRADE.MAX_LEVEL).dps),
+    ...SP_WEAPON_ORDER.map((w) => CONFIG.getWeaponStats(w.id, CONFIG.WEAPON_UPGRADE.MAX_LEVEL).dps),
     1
   );
-  const MIN_WEAPON_DPS = Math.min(...WEAPON_ORDER.map((w) => getWeaponDps(w, 1)), 0);
+  const MIN_WEAPON_DPS = Math.min(...SP_WEAPON_ORDER.map((w) => getWeaponDps(w, 1)), 0);
 
   function hexToRgba(hex, alpha) {
     const clean = hex.replace('#', '');
@@ -123,6 +185,9 @@
     if (w.id === 'uranium') {
       return `<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="9" fill="${c}" opacity="0.35"/><circle cx="14" cy="14" r="6" fill="${c}"/><circle cx="14" cy="14" r="2.8" fill="#ffffff"/><rect x="13" y="2" width="2" height="4" fill="${c}"/><rect x="13" y="22" width="2" height="4" fill="${c}"/><rect x="2" y="13" width="4" height="2" fill="${c}"/><rect x="22" y="13" width="4" height="2" fill="${c}"/></svg>`;
     }
+    if (w.id === 'antimatter') {
+      return `<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="${c}" stroke-width="2" opacity="0.8"/><circle cx="14" cy="14" r="5" fill="${c}"/><circle cx="14" cy="14" r="2.4" fill="#07020c"/><path d="M5 14L10 11M23 14L18 17" stroke="#5ef2ff" stroke-width="2"/></svg>`;
+    }
     return `<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="6" fill="${c}"/></svg>`;
   }
 
@@ -145,31 +210,146 @@
     ui.colorPicker.appendChild(sw);
   }
 
-  for (const m of Object.values(CONFIG.MINERALS)) {
-    const item = document.createElement('div');
-    item.className = 'legend-item';
-    item.innerHTML = `<span class="legend-swatch" style="background:${m.color};box-shadow:0 0 8px ${m.color};"></span><span>${m.name.toUpperCase()}</span>`;
-    ui.mineralLegend.appendChild(item);
+  function renderTitleLegend() {
+    ui.mineralLegend.innerHTML = '';
+    const list = gameMode === 'sp'
+      ? Object.values(CONFIG.SINGLEPLAYER.ITEMS).filter((i) => i.category === 'mineral')
+      : Object.values(CONFIG.MINERALS).filter((m) => m.weight > 0);
+    for (const m of list) {
+      const item = document.createElement('div');
+      item.className = 'legend-item';
+      item.innerHTML = `<span class="legend-swatch" style="background:${m.color};box-shadow:0 0 8px ${m.color};"></span><span>${m.name.toUpperCase()}</span>`;
+      ui.mineralLegend.appendChild(item);
+    }
   }
 
-  // Saved callsign convenience
+  function refreshSaveStrip() {
+    const adapter = window.KosmoSingleplayerWorld && window.KosmoSingleplayerWorld.SaveAdapter;
+    const summary = adapter ? adapter.getSummary() : null;
+    if (gameMode !== 'sp') {
+      ui.spSaveStrip.classList.add('hidden');
+      return;
+    }
+    ui.spSaveStrip.classList.remove('hidden');
+    if (summary) {
+      const mapDef = CONFIG.SINGLEPLAYER.MAPS.find((m) => m.id === summary.mapId) || CONFIG.SINGLEPLAYER.MAPS[0];
+      ui.spSaveText.textContent = `SAVED: LV.${summary.level} • $${summary.money} • ${mapDef.name.toUpperCase()}`;
+      ui.btnResetSave.classList.remove('hidden');
+      ui.btnLaunchText.textContent = '[ CONTINUE EXPEDITION ]';
+    } else {
+      ui.spSaveText.textContent = 'LOCAL AUTO-SAVE READY (NO SAVE YET)';
+      ui.btnResetSave.classList.add('hidden');
+      ui.btnLaunchText.textContent = '[ START EXPEDITION ]';
+    }
+  }
+
+  function setTitleMode(mode) {
+    gameMode = mode === 'sp' ? 'sp' : 'mp';
+    ui.modeMp.classList.toggle('active', gameMode === 'mp');
+    ui.modeMp.setAttribute('aria-selected', String(gameMode === 'mp'));
+    ui.modeSp.classList.toggle('active', gameMode === 'sp');
+    ui.modeSp.setAttribute('aria-selected', String(gameMode === 'sp'));
+
+    if (gameMode === 'sp') {
+      ui.sectorTagText.textContent = '4-SECTOR EXPEDITION // LOCAL AUTO-SAVE';
+      ui.gameTagline.textContent = 'MINE ORES • SELL AT ISS BASE • HUNT WARDENS • WARP SECTORS';
+      ui.controlsStrip.innerHTML = `
+        <span><b>WASD</b> MOVE</span>
+        <span><b>1-6</b> EQUIP / 2x+E UPGRADE</span>
+        <span><b>I</b> CARGO</span>
+        <span><b>F</b> DOCK / WARP</span>
+        <span><b>Q</b> HEAL</span>
+      `;
+      renderer.setSectorTheme('copper_jupiter', CONFIG.SINGLEPLAYER.WORLD_WIDTH, CONFIG.SINGLEPLAYER.WORLD_HEIGHT, 0xe07a3d);
+    } else {
+      ui.sectorTagText.textContent = 'DEEP SECTOR 09 // LIVE MULTIPLAYER';
+      ui.gameTagline.textContent = 'MINE RARE ORES • SURVIVE ASTEROIDS • OUTGUN PILOTS';
+      ui.controlsStrip.innerHTML = `
+        <span><b>WASD</b> MOVE</span>
+        <span><b>1-5</b> EQUIP / 2x+E UPGRADE</span>
+        <span><b>Q</b> PATCH HULL</span>
+        <span><b>X</b> NEBULA SHIELD</span>
+        <span><b>B</b> ARMORY</span>
+      `;
+      ui.btnLaunchText.textContent = '[ LAUNCH SHIP ]';
+      renderer.setSectorTheme(null, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT, 0xff4757);
+    }
+    if (ui.serverUrlRow) {
+      ui.serverUrlRow.classList.toggle('hidden', !(isNativeMobile && gameMode === 'mp'));
+    }
+    refreshSaveStrip();
+    renderTitleLegend();
+  }
+
+  ui.modeMp.addEventListener('click', () => setTitleMode('mp'));
+  ui.modeSp.addEventListener('click', () => setTitleMode('sp'));
+  ui.btnResetSave.addEventListener('click', () => {
+    if (!resetSaveArmed) {
+      resetSaveArmed = true;
+      ui.btnResetSave.classList.add('armed');
+      ui.btnResetSave.textContent = 'CONFIRM?';
+      clearTimeout(resetSaveTimer);
+      resetSaveTimer = setTimeout(() => {
+        resetSaveArmed = false;
+        ui.btnResetSave.classList.remove('armed');
+        ui.btnResetSave.textContent = 'RESET SAVE';
+      }, 3200);
+      return;
+    }
+    clearTimeout(resetSaveTimer);
+    resetSaveArmed = false;
+    ui.btnResetSave.classList.remove('armed');
+    ui.btnResetSave.textContent = 'RESET SAVE';
+    window.KosmoSingleplayerWorld.SaveAdapter.reset();
+    refreshSaveStrip();
+  });
+
+  renderTitleLegend();
+
+  // Saved callsign & mobile server URL convenience
   const savedName = localStorage.getItem('kosmobrawl_name');
   if (savedName) ui.pilotName.value = savedName;
+  const defaultServerUrl = window.KOSMOBRAWL_DEFAULT_SERVER_URL || 'http://kosmobrawl.duckdns.org:3000';
+  if (ui.serverUrlInput) {
+    ui.serverUrlInput.value = localStorage.getItem('kosmobrawl_server_url') || defaultServerUrl;
+  }
 
-  // Socket.IO connection (supports future Android Capacitor app via window.KOSMOBRAWL_SERVER_URL)
-  const serverUrl = window.KOSMOBRAWL_SERVER_URL || undefined;
-  const socket = io(serverUrl);
+  // Socket.IO connection (offline-safe on Android; connects immediately on Web for live background)
+  let socket = null;
+  let activeSocketUrl = null;
 
-  socket.on('connect', () => {
-    selfId = socket.id;
-  });
+  function ensureSocket(targetUrl) {
+    if (typeof io !== 'function') return null;
+    const normalized = targetUrl ? String(targetUrl).trim().replace(/\/+$/, '') : undefined;
+    if (socket && activeSocketUrl === normalized) {
+      if (!socket.connected) socket.connect();
+      return socket;
+    }
+    if (socket) {
+      try { socket.disconnect(); } catch (_) {}
+      socket = null;
+    }
+    activeSocketUrl = normalized;
+    socket = io(normalized, { autoConnect: true, timeout: 6000 });
 
-  socket.on('state', (snapshot) => {
-    latestSnapshot = snapshot;
-    renderer.handleServerEvents(snapshot.events, selfId);
-    processFeedEvents(snapshot.events);
-    updateHud(snapshot);
-  });
+    socket.on('connect', () => {
+      if (gameMode === 'mp') selfId = socket.id;
+    });
+
+    socket.on('state', (snapshot) => {
+      if (gameMode === 'sp') return;
+      latestSnapshot = snapshot;
+      renderer.handleServerEvents(snapshot.events, selfId);
+      processFeedEvents(snapshot.events);
+      updateHud(snapshot);
+    });
+
+    return socket;
+  }
+
+  if (!isNativeMobile) {
+    ensureSocket(window.KOSMOBRAWL_SERVER_URL || undefined);
+  }
 
   const THREE_GREEN_ARROWS_SVG = `
     <svg viewBox="0 0 14 18" fill="none">
@@ -208,7 +388,7 @@
   function confirmPreviewUpgrade() {
     if (!inGame || !upgradePreviewWeaponId || !latestSnapshot || !latestSnapshot.self) return false;
     const weaponId = upgradePreviewWeaponId;
-    const w = CONFIG.WEAPONS[weaponId];
+    const w = getWeaponDef(weaponId);
     if (!w) {
       closeUpgradePreview();
       return false;
@@ -222,20 +402,61 @@
       return true;
     }
 
-    socket.emit('upgradeWeapon', weaponId, (res) => {
+    const handleRes = (res) => {
       if (res && !res.ok && res.reason) {
         pushFeedMessage(`UPGRADE: ${res.reason.toUpperCase()}`, 'danger');
       } else if (res && res.ok) {
         flashHotbarCustom(`${w.name.toUpperCase()} UPGRADED TO LV.${res.level} (${res.dps} DPS)!`, '#3de68c');
-        // Keep preview open for chained upgrades unless maxed
         if (res.level >= CONFIG.WEAPON_UPGRADE.MAX_LEVEL) {
           closeUpgradePreview();
         } else {
           openUpgradePreview(weaponId);
         }
       }
-    });
+    };
+
+    if (gameMode === 'sp' && spWorld) {
+      handleRes(spWorld.upgradeWeapon(weaponId));
+    } else {
+      socket.emit('upgradeWeapon', weaponId, handleRes);
+    }
     return true;
+  }
+
+  function syncTouchControlsVisibility() {
+    const el = document.getElementById('touch-controls');
+    if (!el || !controls) return;
+    const show = Boolean(controls.touch.active && inGame && !shopOpen && !invOpen && !baseModalOpen);
+    el.classList.toggle('hidden', !show);
+  }
+
+  function toggleInventory(force) {
+    if (!inGame || gameMode !== 'sp') return;
+    invOpen = typeof force === 'boolean' ? force : !invOpen;
+    if (invOpen) {
+      baseModalOpen = false;
+      ui.baseModal.classList.add('hidden');
+    }
+    ui.inventoryDrawer.classList.toggle('hidden', !invOpen);
+    if (invOpen && latestSnapshot) renderInventoryDrawer(latestSnapshot);
+    syncTouchControlsVisibility();
+  }
+
+  function openBaseModal(force, tabName) {
+    if (!inGame || gameMode !== 'sp' || !spWorld) return;
+    if (force !== false && !spWorld.isNearStation()) {
+      pushFeedMessage('FLY TO THE ISS BASE (CENTER) TO DOCK', 'danger');
+      return;
+    }
+    baseModalOpen = typeof force === 'boolean' ? force : !baseModalOpen;
+    if (baseModalOpen) {
+      invOpen = false;
+      ui.inventoryDrawer.classList.add('hidden');
+      if (tabName) baseTab = tabName;
+    }
+    ui.baseModal.classList.toggle('hidden', !baseModalOpen);
+    if (baseModalOpen) renderBaseModal();
+    syncTouchControlsVisibility();
   }
 
   function toggleShop(force) {
@@ -243,10 +464,41 @@
     if (force === false && upgradePreviewWeaponId) {
       closeUpgradePreview();
     }
+    if (gameMode === 'sp') {
+      if (force === false) {
+        openBaseModal(false);
+        return;
+      }
+      openBaseModal();
+      return;
+    }
     shopOpen = typeof force === 'boolean' ? force : !shopOpen;
     ui.shopDrawer.classList.toggle('hidden', !shopOpen);
     if (shopOpen && latestSnapshot && latestSnapshot.self) {
       renderShop(latestSnapshot.self, true);
+    }
+    syncTouchControlsVisibility();
+  }
+
+  function triggerInteract() {
+    if (!inGame || gameMode !== 'sp' || !spWorld) return;
+    const portal = spWorld.getNearestPortal();
+    if (portal) {
+      const res = spWorld.warpThroughPortal(portal.id);
+      if (res.ok) {
+        renderer.clearWorldEntities();
+        renderer.setSectorTheme(res.map.bgTheme, spWorld.W, spWorld.H, res.map.accentInt);
+        renderer.camera.x = spWorld.player.x;
+        renderer.camera.y = spWorld.player.y;
+        lastHotbarKey = '';
+        pushFeedMessage(`WARPED TO SECTOR ${res.map.index}: ${res.map.name.toUpperCase()}`, 'good');
+      } else if (res.reason) {
+        pushFeedMessage(res.reason.toUpperCase(), 'danger');
+      }
+      return;
+    }
+    if (spWorld.isNearStation()) {
+      openBaseModal(true);
     }
   }
 
@@ -258,7 +510,7 @@
   }
 
   function triggerShield() {
-    if (!inGame) return;
+    if (!inGame || gameMode === 'sp') return;
     socket.emit('activateShield', (res) => {
       if (res && !res.ok && res.reason) {
         pushFeedMessage(`SHIELD: ${res.reason.toUpperCase()}`, 'danger');
@@ -268,6 +520,11 @@
 
   function triggerPatchHull() {
     if (!inGame) return;
+    if (gameMode === 'sp' && spWorld) {
+      const res = spWorld.buyRepair();
+      if (res && !res.ok && res.reason) pushFeedMessage(`PATCH HULL: ${res.reason.toUpperCase()}`, 'danger');
+      return;
+    }
     socket.emit('buyRepair', (res) => {
       if (res && !res.ok && res.reason) {
         pushFeedMessage(`PATCH HULL: ${res.reason.toUpperCase()}`, 'danger');
@@ -277,7 +534,7 @@
 
   function selectWeaponByIndex(idx) {
     if (!inGame || !latestSnapshot || !latestSnapshot.self) return;
-    const w = WEAPON_ORDER[idx];
+    const w = getWeaponOrder()[idx];
     if (!w) return;
     const self = latestSnapshot.self;
     const now = Date.now();
@@ -312,12 +569,14 @@
         closeUpgradePreview();
       }
       if (!alreadyEquipped) {
-        socket.emit('buyWeapon', w.id);
+        if (gameMode === 'sp' && spWorld) spWorld.buyWeapon(w.id);
+        else socket.emit('buyWeapon', w.id);
       }
       flashHotbarLabel(w, lv);
     } else if (self.money >= w.price) {
       closeUpgradePreview();
-      toggleShop(true);
+      if (gameMode === 'sp') openBaseModal(true, 'weapons');
+      else toggleShop(true);
     }
   }
 
@@ -325,13 +584,14 @@
     if (!inGame || !latestSnapshot || !latestSnapshot.self) return;
     closeUpgradePreview();
     const self = latestSnapshot.self;
-    const ownedOrdered = WEAPON_ORDER.filter((w) => self.ownedWeapons.includes(w.id));
+    const ownedOrdered = getWeaponOrder().filter((w) => self.ownedWeapons.includes(w.id));
     if (ownedOrdered.length <= 1) return;
     const curIdx = Math.max(0, ownedOrdered.findIndex((w) => w.id === self.weapon));
     const nextIdx = (curIdx + dir + ownedOrdered.length) % ownedOrdered.length;
     const target = ownedOrdered[nextIdx];
     const lv = (self.weaponLevels && self.weaponLevels[target.id]) || 1;
-    socket.emit('buyWeapon', target.id);
+    if (gameMode === 'sp' && spWorld) spWorld.buyWeapon(target.id);
+    else socket.emit('buyWeapon', target.id);
     flashHotbarLabel(target, lv);
   }
 
@@ -351,39 +611,175 @@
     flashHotbarCustom(`${w.name.toUpperCase()} LV.${level}  •  ${dps} DPS`, w.color);
   }
 
-  const controls = new window.KosmoControls(
-    (force) => toggleShop(force),
-    () => triggerUpgradeKeyE(),
-    () => triggerShield(),
-    (idx) => selectWeaponByIndex(idx),
-    (dir) => cycleOwnedWeapon(dir),
-    () => triggerPatchHull()
-  );
+  const controls = new window.KosmoControls({
+    onToggleShop: (force) => toggleShop(force),
+    onKeyE: () => triggerUpgradeKeyE(),
+    onActivateShield: () => triggerShield(),
+    onSelectWeaponSlot: (idx) => selectWeaponByIndex(idx),
+    onCycleWeapon: (dir) => cycleOwnedWeapon(dir),
+    onPatchHull: () => triggerPatchHull(),
+    onToggleInventory: (force) => toggleInventory(force),
+    onInteract: () => triggerInteract()
+  });
+
+  function applyModeHudChrome() {
+    const isSp = gameMode === 'sp';
+    ui.spStatusBars.classList.toggle('hidden', !isSp);
+    ui.spShieldWrap.classList.toggle('hidden', !isSp);
+    ui.spSectorPanel.classList.toggle('hidden', !isSp);
+    ui.hudBoard.classList.toggle('hidden', isSp);
+    ui.btnShield.classList.toggle('hidden', isSp);
+    ui.btnShopLabel.textContent = isSp ? 'ISS BASE' : 'ARMORY';
+    ui.contextActionPill.classList.add('hidden');
+  }
+
+  function returnToMainMenu() {
+    if (spWorld) spWorld.save();
+    inGame = false;
+    shopOpen = false;
+    invOpen = false;
+    baseModalOpen = false;
+    closeUpgradePreview();
+    ui.hud.classList.add('hidden');
+    ui.deathScreen.classList.add('hidden');
+    ui.shopDrawer.classList.add('hidden');
+    ui.inventoryDrawer.classList.add('hidden');
+    ui.baseModal.classList.add('hidden');
+    ui.titleScreen.classList.remove('hidden');
+    renderer.clearWorldEntities();
+    lastHotbarKey = '';
+    lastShopKey = '';
+    syncTouchControlsVisibility();
+    setTitleMode(gameMode);
+  }
 
   function launchGame() {
     const name = ui.pilotName.value.trim() || 'PILOT';
     localStorage.setItem('kosmobrawl_name', name);
 
-    socket.emit('join', { name, colorId: selectedColorId }, (res) => {
-      if (res && res.ok) {
-        selfId = res.id;
-        inGame = true;
-        ui.titleScreen.classList.add('hidden');
-        ui.deathScreen.classList.add('hidden');
-        ui.hud.classList.remove('hidden');
-        toggleShop(false);
+    if (gameMode === 'sp') {
+      if (!spWorld || !inGame) {
+        spWorld = new window.KosmoSingleplayerWorld.KosmoSingleplayerWorld(CONFIG, {
+          name,
+          colorId: selectedColorId
+        });
       }
-    });
+      selfId = spWorld.player.id;
+      inGame = true;
+      lastHotbarKey = '';
+      lastShopKey = '';
+      renderer.clearWorldEntities();
+      renderer.setSectorTheme(spWorld.currentMap.bgTheme, spWorld.W, spWorld.H, spWorld.currentMap.accentInt);
+      applyModeHudChrome();
+      ui.titleScreen.classList.add('hidden');
+      ui.deathScreen.classList.add('hidden');
+      ui.hud.classList.remove('hidden');
+      latestSnapshot = spWorld.getSnapshot();
+      updateHud(latestSnapshot);
+      syncTouchControlsVisibility();
+      pushFeedMessage(`SECTOR ${spWorld.currentMap.index}: ${spWorld.currentMap.name.toUpperCase()}`, 'good');
+      return;
+    }
+
+    spWorld = null;
+    renderer.clearWorldEntities();
+    renderer.setSectorTheme(null, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT, 0xff4757);
+    applyModeHudChrome();
+
+    const chosenUrl = isNativeMobile && ui.serverUrlInput
+      ? (ui.serverUrlInput.value.trim() || defaultServerUrl)
+      : (window.KOSMOBRAWL_SERVER_URL || undefined);
+    if (isNativeMobile && chosenUrl) {
+      localStorage.setItem('kosmobrawl_server_url', chosenUrl);
+    }
+    const mpSocket = ensureSocket(chosenUrl);
+    if (!mpSocket) {
+      pushFeedMessage('MULTIPLAYER UNAVAILABLE OFFLINE', 'danger');
+      return;
+    }
+
+    const doJoin = () => {
+      mpSocket.emit('join', { name, colorId: selectedColorId }, (res) => {
+        if (res && res.ok) {
+          selfId = res.id;
+          inGame = true;
+          lastHotbarKey = '';
+          lastShopKey = '';
+          ui.titleScreen.classList.add('hidden');
+          ui.deathScreen.classList.add('hidden');
+          ui.hud.classList.remove('hidden');
+          toggleShop(false);
+          syncTouchControlsVisibility();
+        }
+      });
+    };
+
+    if (mpSocket.connected) {
+      doJoin();
+    } else {
+      ui.btnLaunchText.textContent = '[ CONNECTING... ]';
+      const onConn = () => {
+        cleanup();
+        ui.btnLaunchText.textContent = '[ LAUNCH SHIP ]';
+        doJoin();
+      };
+      const onErr = () => {
+        cleanup();
+        ui.btnLaunchText.textContent = '[ LAUNCH SHIP ]';
+        pushFeedMessage('CANNOT REACH SERVER URL', 'danger');
+      };
+      const timer = setTimeout(onErr, 6500);
+      const cleanup = () => {
+        clearTimeout(timer);
+        mpSocket.off('connect', onConn);
+        mpSocket.off('connect_error', onErr);
+      };
+      mpSocket.once('connect', onConn);
+      mpSocket.once('connect_error', onErr);
+    }
+  }
+
+  function respawnSolo() {
+    if (!spWorld) return;
+    spWorld.respawnAtBase();
+    inGame = true;
+    ui.deathScreen.classList.add('hidden');
+    ui.hud.classList.remove('hidden');
+    latestSnapshot = spWorld.getSnapshot();
+    updateHud(latestSnapshot);
+    syncTouchControlsVisibility();
+    pushFeedMessage('RESPAWNED AT ISS BASE', 'good');
   }
 
   ui.btnLaunch.addEventListener('click', launchGame);
-  ui.btnRespawn.addEventListener('click', launchGame);
+  ui.btnRespawn.addEventListener('click', () => {
+    if (gameMode === 'sp') respawnSolo();
+    else launchGame();
+  });
+  ui.btnDeathMenu.addEventListener('click', returnToMainMenu);
+  ui.btnSpMenu.addEventListener('click', returnToMainMenu);
+  ui.btnSpInv.addEventListener('click', () => toggleInventory());
+  ui.btnInvClose.addEventListener('click', () => toggleInventory(false));
+  ui.btnBaseClose.addEventListener('click', () => openBaseModal(false));
+  ui.contextActionPill.addEventListener('click', triggerInteract);
+
+  for (const tabBtn of ui.baseModal.querySelectorAll('.base-tab')) {
+    tabBtn.addEventListener('click', () => {
+      baseTab = tabBtn.dataset.tab;
+      for (const b of ui.baseModal.querySelectorAll('.base-tab')) {
+        b.classList.toggle('active', b === tabBtn);
+      }
+      renderBaseModal();
+    });
+  }
+
   ui.pilotName.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') launchGame();
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !ui.deathScreen.classList.contains('hidden')) {
-      launchGame();
+      if (gameMode === 'sp') respawnSolo();
+      else launchGame();
     }
   });
 
@@ -429,16 +825,38 @@
           inGame = false;
           closeUpgradePreview();
           toggleShop(false);
+          invOpen = false;
+          baseModalOpen = false;
+          ui.inventoryDrawer.classList.add('hidden');
+          ui.baseModal.classList.add('hidden');
           ui.hud.classList.add('hidden');
           ui.deathCause.textContent = ev.cause;
-          ui.deathScore.textContent = ev.finalScore;
-          ui.deathKills.textContent = ev.finalKills;
+          if (gameMode === 'sp') {
+            ui.deathStat1Label.textContent = 'UNSOLD CARGO LOST';
+            ui.deathStat2Label.textContent = 'CREDITS & LEVEL KEPT';
+            ui.deathScore.textContent = `${ev.lostCargo || 0} ITEMS`;
+            ui.deathKills.textContent = `$${ev.finalScore} / LV.${ev.level || 1}`;
+            ui.btnRespawnText.textContent = '[ RELAUNCH AT ISS BASE ]';
+            ui.btnDeathMenu.classList.remove('hidden');
+          } else {
+            ui.deathStat1Label.textContent = 'FINAL SCORE';
+            ui.deathStat2Label.textContent = 'PILOTS ELIMINATED';
+            ui.deathScore.textContent = ev.finalScore;
+            ui.deathKills.textContent = ev.finalKills;
+            ui.btnRespawnText.textContent = '[ RELAUNCH ]';
+            ui.btnDeathMenu.classList.add('hidden');
+          }
           ui.deathScreen.classList.remove('hidden');
+          syncTouchControlsVisibility();
         } else if (ev.attackerId === selfId) {
           pushFeedMessage(`ELIMINATED ${ev.victimName} (+$${ev.bounty})`, 'good');
         } else {
           pushFeedMessage(`${ev.victimName}: ${ev.cause.toUpperCase()}`, 'danger');
         }
+      } else if (ev.type === 'spLevelUp') {
+        pushFeedMessage(`LEVEL UP! NOW LV.${ev.level} (+HP & +DMG)`, 'good');
+      } else if (ev.type === 'enemyKilled' && ev.isWarden) {
+        pushFeedMessage(`DEFEATED ${ev.name}! (+${ev.xp} XP)`, 'good');
       } else if (ev.type === 'asteroidDrain' && ev.playerId === selfId) {
         const msg = ev.drained > 0
           ? `ASTEROID IMPACT! LOST $${ev.drained} & ${ev.damage} HP`
@@ -451,19 +869,21 @@
   function updateHud(snapshot) {
     if (!snapshot) return;
 
-    // Online count & leaderboard
-    ui.hudOnline.textContent = `${snapshot.minimapShips.length} SHIPS`;
-    ui.leaderboardList.innerHTML = snapshot.leaderboard
-      .slice(0, 6)
-      .map((entry, idx) => {
-        const isMe = entry.id === selfId;
-        const tag = entry.isBot ? '[B] ' : '';
-        return `<li class="board-row${isMe ? ' me' : ''}">
-          <span class="board-name">${idx + 1}. ${tag}${escapeHtml(entry.name)}</span>
-          <span class="board-score">${entry.score}</span>
-        </li>`;
-      })
-      .join('');
+    // Online count & leaderboard (MP only)
+    if (gameMode === 'mp') {
+      ui.hudOnline.textContent = `${snapshot.minimapShips.length} SHIPS`;
+      ui.leaderboardList.innerHTML = snapshot.leaderboard
+        .slice(0, 6)
+        .map((entry, idx) => {
+          const isMe = entry.id === selfId;
+          const tag = entry.isBot ? '[B] ' : '';
+          return `<li class="board-row${isMe ? ' me' : ''}">
+            <span class="board-name">${idx + 1}. ${tag}${escapeHtml(entry.name)}</span>
+            <span class="board-score">${entry.score}</span>
+          </li>`;
+        })
+        .join('');
+    }
 
     const self = snapshot.self;
     if (!self || !self.alive) return;
@@ -477,25 +897,36 @@
     ui.hudHpFill.style.background = pct > 55 ? '#3de68c' : pct > 28 ? '#ffd23f' : '#ff4757';
 
     const wLv = (self.weaponLevels && self.weaponLevels[self.weapon]) || 1;
-    const w = CONFIG.WEAPONS[self.weapon] || CONFIG.WEAPONS.pulse;
+    const w = getWeaponDef(self.weapon);
     ui.hudWeaponName.textContent = `${w.name.toUpperCase()} LV.${wLv}`;
     ui.hudWeaponName.style.color = w.color;
 
-    // Show gold notification dot on ARMORY when player can afford an unowned weapon or next Magnet level
-    const canAffordWeapon = Object.values(CONFIG.WEAPONS).some(
+    // Show gold notification dot on ARMORY / ISS BASE button
+    const canAffordWeapon = getWeaponOrder().some(
       (item) => !self.ownedWeapons.includes(item.id) && self.money >= item.price
     );
     const magLevels = CONFIG.TOOLS.magnet.levels;
     const nextMag = magLevels[(self.magnetLevel || 0) + 1];
     const canAffordMagnet = Boolean(nextMag && self.money >= nextMag.price);
-    ui.shopDot.classList.toggle('hidden', !(canAffordWeapon || canAffordMagnet));
+    const sp = snapshot.singleplayer;
+    const hasCargoToSell = Boolean(sp && sp.cargoUsed > 0);
+    ui.shopDot.classList.toggle('hidden', !(canAffordWeapon || canAffordMagnet || (sp && sp.nearStation && hasCargoToSell)));
 
-    updateShieldHud(self);
+    if (sp) {
+      updateSoloHud(snapshot);
+      if (invOpen) renderInventoryDrawer(snapshot);
+      if (baseModalOpen && !sp.nearStation) {
+        openBaseModal(false);
+      }
+    } else {
+      updateShieldHud(self);
+    }
+
     updateHealHud(self);
     renderHotbar(self);
     renderUpgradeSlot(self);
 
-    if (shopOpen) {
+    if (shopOpen && gameMode === 'mp') {
       renderShop(self, false);
     }
 
@@ -510,7 +941,7 @@
       return;
     }
 
-    const w = CONFIG.WEAPONS[upgradePreviewWeaponId];
+    const w = getWeaponDef(upgradePreviewWeaponId);
     if (!w) {
       el.classList.add('hidden');
       return;
@@ -584,12 +1015,13 @@
   }
 
   function renderHotbar(self) {
-    const lvSig = WEAPON_ORDER.map((w) => (self.weaponLevels && self.weaponLevels[w.id]) || 1).join(',');
-    const key = `${self.weapon}|${self.ownedWeapons.join(',')}|${lvSig}|${self.money}|${upgradePreviewWeaponId || ''}`;
+    const order = getWeaponOrder();
+    const lvSig = order.map((w) => (self.weaponLevels && self.weaponLevels[w.id]) || 1).join(',');
+    const key = `${gameMode}|${self.weapon}|${self.ownedWeapons.join(',')}|${lvSig}|${self.money}|${upgradePreviewWeaponId || ''}`;
     if (key === lastHotbarKey) return;
     lastHotbarKey = key;
 
-    const activeWeapon = CONFIG.WEAPONS[self.weapon] || WEAPON_ORDER[0];
+    const activeWeapon = getWeaponDef(self.weapon);
     const activeLv = (self.weaponLevels && self.weaponLevels[activeWeapon.id]) || 1;
     if (!upgradePreviewWeaponId) {
       ui.hotbarLabel.textContent = `${activeWeapon.name.toUpperCase()} LV.${activeLv}  •  ${getWeaponDps(activeWeapon, activeLv)} DPS`;
@@ -600,7 +1032,7 @@
     ui.weaponHotbar.innerHTML = '';
     const span = Math.max(1, MAX_WEAPON_DPS - MIN_WEAPON_DPS);
 
-    WEAPON_ORDER.forEach((w, idx) => {
+    order.forEach((w, idx) => {
       const owned = self.ownedWeapons.includes(w.id);
       const equipped = self.weapon === w.id;
       const affordable = !owned && self.money >= w.price;
@@ -738,13 +1170,14 @@
       ui.btnBuyMagnet.disabled = self.money < nextMag.price;
     }
 
-    const lvSig = WEAPON_ORDER.map((w) => (self.weaponLevels && self.weaponLevels[w.id]) || 1).join(',');
+    const order = getWeaponOrder();
+    const lvSig = order.map((w) => (self.weaponLevels && self.weaponLevels[w.id]) || 1).join(',');
     const key = `${self.money}|${self.weapon}|${self.ownedWeapons.join(',')}|${lvSig}`;
     if (!force && key === lastShopKey) return;
     lastShopKey = key;
 
     ui.weaponList.innerHTML = '';
-    WEAPON_ORDER.forEach((w, idx) => {
+    order.forEach((w, idx) => {
       const owned = self.ownedWeapons.includes(w.id);
       const equipped = self.weapon === w.id;
       const affordable = self.money >= w.price;
@@ -793,6 +1226,373 @@
     });
   }
 
+  function updateSoloHud(snapshot) {
+    const sp = snapshot.singleplayer;
+    if (!sp) return;
+
+    ui.spLvText.textContent = `LV.${sp.level} PILOT (+${sp.dmgBonusPct}% DMG)`;
+    ui.spXpText.textContent = `${sp.xp} / ${sp.xpToNext} XP`;
+    ui.spXpFill.style.width = `${Math.min(100, (sp.xp / Math.max(1, sp.xpToNext)) * 100)}%`;
+
+    const shPct = Math.max(0, Math.min(100, (sp.shield / Math.max(1, sp.maxShield)) * 100));
+    const waitTxt = sp.shieldRegenDelayMs > 0 && sp.shield < sp.maxShield
+      ? `${(sp.shieldRegenDelayMs / 1000).toFixed(1)}s`
+      : `+${sp.shieldRegenPerSec}/s`;
+    ui.hudShieldText.textContent = `${sp.shield} / ${sp.maxShield} • ${waitTxt}`;
+    ui.hudShieldFill.style.width = `${shPct}%`;
+    ui.hudShieldFill.classList.toggle('recharging', sp.shield < sp.maxShield && sp.shieldRegenDelayMs <= 0);
+    ui.hudShieldFill.classList.toggle('broken', sp.shield <= 0);
+
+    const cargoPct = Math.min(100, (sp.cargoUsed / Math.max(1, sp.cargoMax)) * 100);
+    ui.spCargoText.textContent = `${sp.cargoUsed} / ${sp.cargoMax}`;
+    ui.spCargoFill.style.width = `${cargoPct}%`;
+    ui.spCargoFill.classList.toggle('full', cargoPct >= 100);
+
+    ui.spSectorName.textContent = `S${sp.map.index}: ${sp.map.name.toUpperCase()}`;
+    ui.spSectorName.style.color = sp.map.accentColor;
+
+    ui.spSectorPips.innerHTML = CONFIG.SINGLEPLAYER.MAPS.map((m) => {
+      const unlocked = sp.unlockedMaps.includes(m.id);
+      const active = sp.map.id === m.id;
+      return `<span class="sp-sector-pip${unlocked ? ' unlocked' : ''}${active ? ' active' : ''}" title="Sector ${m.index}: ${m.name}"></span>`;
+    }).join('');
+
+    ui.spSectorOres.innerHTML = sp.map.minerals.map((entry) => {
+      const def = CONFIG.SINGLEPLAYER.ITEMS[entry.type];
+      if (!def) return '';
+      return `<span class="sp-ore-chip"><i style="background:${def.color};box-shadow:0 0 6px ${def.color};"></i>${def.name.toUpperCase()}</span>`;
+    }).join('');
+
+    if (sp.nearPortal) {
+      ui.contextActionPill.classList.remove('hidden');
+      ui.contextActionPill.classList.add('portal');
+      ui.contextActionPill.textContent = `[F] WARP TO ${sp.nearPortal.label} • REC. LV.${sp.nearPortal.recommendedLevel}`;
+    } else if (sp.nearStation) {
+      ui.contextActionPill.classList.remove('hidden', 'portal');
+      ui.contextActionPill.textContent = sp.cargoUsed > 0
+        ? `[F] DOCK AT ISS BASE • SELL $${sp.cargoValue}`
+        : '[F] DOCK AT ISS BASE';
+    } else {
+      ui.contextActionPill.classList.add('hidden');
+    }
+  }
+
+  function renderInventoryDrawer(snapshot) {
+    const sp = snapshot.singleplayer;
+    const self = snapshot.self;
+    if (!sp || !self) return;
+
+    ui.invSub.textContent = `${sp.cargoUsed} / ${sp.cargoMax} UNITS • EST. $${sp.cargoValue}`;
+    const pct = Math.min(100, (sp.cargoUsed / Math.max(1, sp.cargoMax)) * 100);
+    ui.invCargoFill.style.width = `${pct}%`;
+    ui.invCargoFill.classList.toggle('full', pct >= 100);
+
+    const entries = Object.entries(sp.inventory).filter(([, q]) => q > 0);
+    if (!entries.length) {
+      ui.invList.innerHTML = '<div class="inv-empty">Cargo hold is empty. Mine crystals or defeat patrolling enemies.</div>';
+    } else {
+      const mult = 1 + sp.sellBonusPct / 100;
+      ui.invList.innerHTML = entries.map(([id, qty]) => {
+        const def = CONFIG.SINGLEPLAYER.ITEMS[id];
+        if (!def) return '';
+        const unit = Math.round(def.value * mult);
+        return `<div class="inv-row">
+          <div class="inv-row-left">
+            <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
+            <div>
+              <div class="inv-name">${def.name.toUpperCase()}</div>
+              <div class="inv-cat">${def.category === 'mineral' ? 'ORE' : 'SALVAGE'} • $${unit}/ea</div>
+            </div>
+          </div>
+          <div class="inv-right">
+            <div class="inv-qty">x${qty}</div>
+            <div class="inv-val">$${unit * qty}</div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    const magRad = CONFIG.TOOLS.magnet.levels[self.magnetLevel].radius;
+    ui.invStats.innerHTML = `
+      <div class="inv-stat-box"><span>SHIP CLASS</span><strong>${escapeHtml((sp.shipName || 'MK-I Star Scout').toUpperCase())}</strong></div>
+      <div class="inv-stat-box"><span>PILOT LEVEL</span><strong>LV.${sp.level} (+${sp.dmgBonusPct}%)</strong></div>
+      <div class="inv-stat-box"><span>MAX HULL</span><strong>${self.maxHp} HP</strong></div>
+      <div class="inv-stat-box"><span>SHIELD</span><strong>${sp.shield} / ${sp.maxShield} (+${sp.shieldRegenPerSec}/s)</strong></div>
+      <div class="inv-stat-box"><span>SPEED</span><strong>${sp.effectiveSpeedPct || 100}%</strong></div>
+      <div class="inv-stat-box"><span>ORE MAGNET</span><strong>${magRad}px</strong></div>
+    `;
+  }
+
+  function renderBaseModal() {
+    if (!spWorld) return;
+    const snap = spWorld.getSnapshot();
+    const self = snap.self;
+    const sp = snap.singleplayer;
+    ui.baseMoney.textContent = self.money;
+    ui.baseContent.innerHTML = '';
+
+    if (baseTab === 'market') {
+      const banner = document.createElement('div');
+      banner.className = 'market-banner';
+      banner.innerHTML = `
+        <div class="market-banner-info">
+          <strong>${sp.cargoUsed} / ${sp.cargoMax} CARGO UNITS</strong>
+          <span>Sell payout bonus from Extractor: +${sp.sellBonusPct}% &bull; Total value: $${sp.cargoValue}</span>
+        </div>
+        <button class="btn-sell-all" type="button" ${sp.cargoUsed === 0 ? 'disabled' : ''}>SELL ALL (+$${sp.cargoValue})</button>
+      `;
+      banner.querySelector('.btn-sell-all').addEventListener('click', () => {
+        spWorld.sellAllCargo();
+        renderBaseModal();
+      });
+      ui.baseContent.appendChild(banner);
+
+      const entries = Object.entries(sp.inventory).filter(([, q]) => q > 0);
+      if (!entries.length) {
+        const empty = document.createElement('div');
+        empty.className = 'inv-empty';
+        empty.textContent = 'No cargo to sell. Explore the sector to mine ores and salvage alien drops.';
+        ui.baseContent.appendChild(empty);
+      } else {
+        const mult = 1 + sp.sellBonusPct / 100;
+        for (const [itemId, qty] of entries) {
+          const def = CONFIG.SINGLEPLAYER.ITEMS[itemId];
+          if (!def) continue;
+          const unit = Math.round(def.value * mult);
+          const row = document.createElement('div');
+          row.className = 'sell-row';
+          row.innerHTML = `
+            <div class="inv-row-left">
+              <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
+              <div>
+                <div class="inv-name">${def.name.toUpperCase()} &times;${qty}</div>
+                <div class="inv-cat">$${unit} each &bull; Stack $${unit * qty}</div>
+              </div>
+            </div>
+            <div class="sell-row-actions">
+              <button class="wc-btn buy sell-one" type="button">SELL 1</button>
+              <button class="wc-btn upgrade sell-stack" type="button">ALL $${unit * qty}</button>
+            </div>
+          `;
+          row.querySelector('.sell-one').addEventListener('click', () => {
+            spWorld.sellItem(itemId, 1);
+            renderBaseModal();
+          });
+          row.querySelector('.sell-stack').addEventListener('click', () => {
+            spWorld.sellItem(itemId, null);
+            renderBaseModal();
+          });
+          ui.baseContent.appendChild(row);
+        }
+      }
+      return;
+    }
+
+    if (baseTab === 'hangar') {
+      const grid = document.createElement('div');
+      grid.className = 'base-grid';
+      const ships = Object.values(CONFIG.SINGLEPLAYER.SHIPS);
+      const previews = (renderer.atlas && renderer.atlas.shipPreviewUrls) || {};
+      for (const s of ships) {
+        const owned = (self.ownedShips || ['scout']).includes(s.id);
+        const equipped = self.shipId === s.id;
+        const previewUrl = (previews[s.id] && previews[s.id][self.colorId]) || '';
+        const card = document.createElement('div');
+        card.className = `hangar-card${equipped ? ' equipped' : ''}`;
+        card.innerHTML = `
+          <div class="hangar-top">
+            <div class="hangar-preview">${previewUrl ? `<img src="${previewUrl}" alt="${escapeHtml(s.name)}" />` : ''}</div>
+            <div class="hangar-meta">
+              <div class="wc-top">
+                <span class="wc-name">${escapeHtml(s.name.toUpperCase())}</span>
+                <span class="wc-price">${owned ? (equipped ? 'ACTIVE' : 'OWNED') : '$' + s.price}</span>
+              </div>
+              <div class="wc-desc">${escapeHtml(s.desc)}</div>
+            </div>
+          </div>
+          <div class="hangar-stats">
+            <div class="hangar-stat"><span>BASE HP</span><strong>${s.baseHp}</strong></div>
+            <div class="hangar-stat"><span>SPEED</span><strong>${Math.round(s.speedMult * 100)}%</strong></div>
+            <div class="hangar-stat"><span>SHIELD</span><strong>${s.baseShield}</strong></div>
+            <div class="hangar-stat"><span>REGEN</span><strong>+${s.baseShieldRegen}/s</strong></div>
+          </div>
+          <div class="wc-footer">
+            <span class="wc-stats">${equipped ? 'CURRENTLY PILOTING' : (owned ? 'READY TO LAUNCH' : `COST: $${s.price}`)}</span>
+            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'}" type="button" ${(!owned && self.money < s.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY $${s.price}`}</button>
+          </div>
+        `;
+        card.querySelector('button').addEventListener('click', () => {
+          spWorld.buyShip(s.id);
+          renderBaseModal();
+        });
+        grid.appendChild(card);
+      }
+      ui.baseContent.appendChild(grid);
+      return;
+    }
+
+    if (baseTab === 'ship') {
+      const grid = document.createElement('div');
+      grid.className = 'base-grid';
+
+      const repairCard = document.createElement('div');
+      repairCard.className = 'sp-upgrade-card';
+      const missing = self.maxHp - self.hp;
+      repairCard.innerHTML = `
+        <div class="wc-top"><span class="wc-name">STATION REPAIR</span><span class="tool-badge">FREE</span></div>
+        <div class="wc-desc">Instant full hull restoration inside the ISS safe docking bay.</div>
+        <div class="wc-footer">
+          <span class="wc-stats">HULL ${self.hp} / ${self.maxHp}</span>
+          <button class="wc-btn buy" type="button" ${missing <= 0 ? 'disabled' : ''}>${missing <= 0 ? 'FULL' : 'REPAIR NOW'}</button>
+        </div>
+      `;
+      repairCard.querySelector('button').addEventListener('click', () => {
+        spWorld.stationRepair();
+        renderBaseModal();
+      });
+      grid.appendChild(repairCard);
+
+      const addCard = ({ title, desc, lv, maxLv, statText, price, onBuy }) => {
+        const card = document.createElement('div');
+        card.className = 'sp-upgrade-card';
+        const pips = Array.from({ length: maxLv }, (_, i) => `<span class="tool-pip${i + 1 <= lv ? ' filled' : ''}"></span>`).join('');
+        card.innerHTML = `
+          <div class="wc-top"><span class="wc-name">${title}</span><span class="tool-badge">LV.${lv}/${maxLv}</span></div>
+          <div class="wc-desc">${desc}</div>
+          <div class="tool-pips">${pips}</div>
+          <div class="wc-footer">
+            <span class="wc-stats">${statText}</span>
+            <button class="wc-btn ${price === null ? 'equipped' : 'buy'}" type="button" ${(price === null || self.money < price) ? 'disabled' : ''}>${price === null ? 'MAXED' : `BUY $${price}`}</button>
+          </div>
+        `;
+        card.querySelector('button').addEventListener('click', () => {
+          onBuy();
+          renderBaseModal();
+        });
+        grid.appendChild(card);
+      };
+
+      const maxHull = CONFIG.SHIP.HP_UPGRADE_MAX_LEVEL;
+      const hullPrice = self.hullLevel < maxHull ? CONFIG.getHullUpgradeCost(self.hullLevel) : null;
+      addCard({
+        title: 'REINFORCE HULL',
+        desc: 'Permanently increases maximum ship hull integrity (+30 HP/lv).',
+        lv: self.hullLevel,
+        maxLv: maxHull,
+        statText: `MAX HP: ${self.maxHp}`,
+        price: hullPrice,
+        onBuy: () => spWorld.buyHullUpgrade()
+      });
+
+      const spdLvs = CONFIG.SINGLEPLAYER.UPGRADES.speed.levels;
+      const nextSpd = spdLvs[self.speedLevel + 1];
+      addCard({
+        title: 'THRUSTER DRIVE',
+        desc: 'Increases ship acceleration and top cruising speed across sectors.',
+        lv: self.speedLevel,
+        maxLv: spdLvs.length - 1,
+        statText: nextSpd ? `${Math.round(spdLvs[self.speedLevel].mult * 100)}% → ${Math.round(nextSpd.mult * 100)}%` : `${Math.round(spdLvs[self.speedLevel].mult * 100)}% MAX`,
+        price: nextSpd ? nextSpd.price : null,
+        onBuy: () => spWorld.buySpeedUpgrade()
+      });
+
+      const cgLvs = CONFIG.SINGLEPLAYER.UPGRADES.cargo.levels;
+      const nextCg = cgLvs[self.cargoLevel + 1];
+      addCard({
+        title: 'CARGO HOLD',
+        desc: 'Expands total ores and alien salvage you can haul before returning.',
+        lv: self.cargoLevel,
+        maxLv: cgLvs.length - 1,
+        statText: nextCg ? `${cgLvs[self.cargoLevel].capacity} → ${nextCg.capacity} UNITS` : `${cgLvs[self.cargoLevel].capacity} MAX`,
+        price: nextCg ? nextCg.price : null,
+        onBuy: () => spWorld.buyCargoUpgrade()
+      });
+
+      const magLvs = CONFIG.TOOLS.magnet.levels;
+      const nextMag = magLvs[self.magnetLevel + 1];
+      addCard({
+        title: 'ORE MAGNET',
+        desc: 'Pulls nearby crystals and alien salvage drops directly into cargo.',
+        lv: self.magnetLevel,
+        maxLv: magLvs.length - 1,
+        statText: nextMag ? `${magLvs[self.magnetLevel].radius}px → ${nextMag.radius}px` : `${magLvs[self.magnetLevel].radius}px MAX`,
+        price: nextMag ? nextMag.price : null,
+        onBuy: () => spWorld.buyMagnetUpgrade()
+      });
+
+      const exLvs = CONFIG.SINGLEPLAYER.UPGRADES.extractor.levels;
+      const nextEx = exLvs[self.extractorLevel + 1];
+      addCard({
+        title: 'MINING EXTRACTOR',
+        desc: 'Boosts market sell payout % and damage dealt to asteroids.',
+        lv: self.extractorLevel,
+        maxLv: exLvs.length - 1,
+        statText: nextEx ? `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% → +${Math.round(nextEx.sellBonusPct * 100)}% $` : `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% MAX`,
+        price: nextEx ? nextEx.price : null,
+        onBuy: () => spWorld.buyExtractorUpgrade()
+      });
+
+      const srLvs = CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen.levels;
+      const curSr = spWorld.getShieldRegenPerSec(self.shipId, self.shieldRegenLevel);
+      const nextSr = srLvs[self.shieldRegenLevel + 1];
+      const nextSrVal = nextSr ? spWorld.getShieldRegenPerSec(self.shipId, self.shieldRegenLevel + 1) : curSr;
+      addCard({
+        title: 'SHIELD REGENERATOR',
+        desc: 'Boosts automatic shield energy regeneration per second.',
+        lv: self.shieldRegenLevel || 0,
+        maxLv: srLvs.length - 1,
+        statText: nextSr ? `+${curSr}/s → +${nextSrVal}/s` : `+${curSr}/s MAX`,
+        price: nextSr ? nextSr.price : null,
+        onBuy: () => spWorld.buyShieldRegenUpgrade()
+      });
+
+      ui.baseContent.appendChild(grid);
+      return;
+    }
+
+    // Weapons tab (includes Antimatter Cannon!)
+    const grid = document.createElement('div');
+    grid.className = 'base-grid';
+    SP_WEAPON_ORDER.forEach((w, idx) => {
+      const owned = self.ownedWeapons.includes(w.id);
+      const equipped = self.weapon === w.id;
+      const lv = (self.weaponLevels && self.weaponLevels[w.id]) || 1;
+      const stats = CONFIG.getWeaponStats(w.id, lv);
+      const nextStats = stats.nextUpgradeCost ? CONFIG.getWeaponStats(w.id, lv + 1) : null;
+
+      const card = document.createElement('div');
+      card.className = `weapon-card${equipped ? ' equipped' : ''}`;
+      card.style.borderLeftColor = w.color;
+      card.innerHTML = `
+        <div class="wc-top">
+          <span class="wc-name">[${idx + 1}] ${w.name.toUpperCase()}</span>
+          <span class="wc-price">${owned ? `LV.${lv}/${stats.maxLevel}` : '$' + w.price}</span>
+        </div>
+        <div class="wc-desc">${w.desc}</div>
+        <div class="wc-footer">
+          <span class="wc-stats">${nextStats ? `${stats.dps} → ${nextStats.dps} DPS` : `${stats.dps} DPS (MAX)`}</span>
+          <div class="wc-actions">
+            ${owned && stats.nextUpgradeCost ? `<button class="wc-btn upgrade" type="button" ${self.money < stats.nextUpgradeCost ? 'disabled' : ''}>UP $${stats.nextUpgradeCost}</button>` : ''}
+            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'} main-btn" type="button" ${(!owned && self.money < w.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY $${w.price}`}</button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.main-btn').addEventListener('click', () => {
+        spWorld.buyWeapon(w.id);
+        renderBaseModal();
+      });
+      const upBtn = card.querySelector('.wc-btn.upgrade');
+      if (upBtn) {
+        upBtn.addEventListener('click', () => {
+          spWorld.upgradeWeapon(w.id);
+          renderBaseModal();
+        });
+      }
+      grid.appendChild(card);
+    });
+    ui.baseContent.appendChild(grid);
+  }
+
   function drawMinimap(snapshot) {
     const W = ui.minimap.width;
     const H = ui.minimap.height;
@@ -809,8 +1609,50 @@
     minimapCtx.lineTo(W, H / 2);
     minimapCtx.stroke();
 
-    const scaleX = W / CONFIG.WORLD.WIDTH;
-    const scaleY = H / CONFIG.WORLD.HEIGHT;
+    const worldW = snapshot.worldWidth || CONFIG.WORLD.WIDTH;
+    const worldH = snapshot.worldHeight || CONFIG.WORLD.HEIGHT;
+    const scaleX = W / worldW;
+    const scaleY = H / worldH;
+
+    if (snapshot.singleplayer) {
+      if (snapshot.station) {
+        const sx = snapshot.station.x * scaleX;
+        const sy = snapshot.station.y * scaleY;
+        minimapCtx.fillStyle = '#5ef2ff';
+        minimapCtx.fillRect(sx - 4, sy - 1.5, 8, 3);
+        minimapCtx.fillRect(sx - 1.5, sy - 4, 3, 8);
+      }
+      if (snapshot.portals) {
+        for (const pt of snapshot.portals) {
+          const px = pt.x * scaleX;
+          const py = pt.y * scaleY;
+          minimapCtx.fillStyle = pt.color;
+          minimapCtx.beginPath();
+          minimapCtx.moveTo(px, py - 4);
+          minimapCtx.lineTo(px + 4, py);
+          minimapCtx.lineTo(px, py + 4);
+          minimapCtx.lineTo(px - 4, py);
+          minimapCtx.closePath();
+          minimapCtx.fill();
+        }
+      }
+      if (snapshot.enemies) {
+        for (const e of snapshot.enemies) {
+          const ex = e.x * scaleX;
+          const ey = e.y * scaleY;
+          minimapCtx.fillStyle = e.isWarden ? '#ffd23f' : (e.behavior === 'passive' && !e.provoked ? '#5ef2ff' : '#ff5268');
+          const s = e.isWarden ? 4 : 2.5;
+          minimapCtx.fillRect(ex - s / 2, ey - s / 2, s, s);
+        }
+      }
+      if (snapshot.self && snapshot.self.alive) {
+        const mx = snapshot.self.x * scaleX;
+        const my = snapshot.self.y * scaleY;
+        minimapCtx.fillStyle = '#7dff3a';
+        minimapCtx.fillRect(mx - 2.5, my - 2.5, 5, 5);
+      }
+      return;
+    }
 
     for (const s of snapshot.minimapShips) {
       const mx = s.x * scaleX;
@@ -826,7 +1668,7 @@
   }
 
   function updateHoverScanner() {
-    if (!latestSnapshot || !inGame || shopOpen) {
+    if (!latestSnapshot || !inGame || shopOpen || baseModalOpen || invOpen) {
       ui.tooltip.classList.add('hidden');
       renderer.setHoverTarget(null);
       return;
@@ -846,6 +1688,7 @@
         bestDist = d;
         const def = CONFIG.MINERALS[m.type];
         const sizeDef = CONFIG.MINERAL_SIZES.find((s) => s.id === m.size);
+        const qtyLabel = latestSnapshot.singleplayer ? ` (+${m.qty || 1} ORE)` : '';
         found = {
           kind: 'mineral',
           x: mx,
@@ -855,11 +1698,106 @@
           colorInt: def.colorInt,
           title: def.name.toUpperCase(),
           badge: def.rarity.toUpperCase(),
-          sizeText: `${(sizeDef ? sizeDef.label : m.size).toUpperCase()} (${m.radius * 2}px)`,
+          sizeText: `${(sizeDef ? sizeDef.label : m.size).toUpperCase()}${qtyLabel}`,
           metricLabel: 'VALUE',
           metricValue: `$${m.value}`,
           metricColor: '#ffd23f'
         };
+      }
+    }
+
+    // Hover scrap/material drops (Solo)
+    if (!found && latestSnapshot.drops) {
+      for (const dr of latestSnapshot.drops) {
+        const d = Math.hypot(worldPos.x - dr.x, worldPos.y - dr.y);
+        if (d <= dr.radius + 14) {
+          const itemDef = CONFIG.SINGLEPLAYER.ITEMS[dr.itemId];
+          found = {
+            kind: 'drop',
+            x: dr.x,
+            y: dr.y,
+            radius: dr.radius,
+            color: dr.color,
+            colorInt: dr.colorInt,
+            title: dr.name.toUpperCase(),
+            badge: 'SALVAGE',
+            sizeText: `STACK x${dr.qty}`,
+            metricLabel: 'SELL VALUE',
+            metricValue: `$${(itemDef ? itemDef.value : 0) * dr.qty}`,
+            metricColor: '#ffd23f'
+          };
+          break;
+        }
+      }
+    }
+
+    // Hover patrolling enemies (Solo)
+    if (!found && latestSnapshot.enemies) {
+      for (const e of latestSnapshot.enemies) {
+        const node = renderer.enemyNodes.get(e.id);
+        const ex = node ? node.container.x : e.x;
+        const ey = node ? node.container.y : e.y;
+        const d = Math.hypot(worldPos.x - ex, worldPos.y - ey);
+        if (d <= e.radius + 12) {
+          const hostile = e.behavior === 'hostile' || e.provoked;
+          found = {
+            kind: 'enemy',
+            x: ex,
+            y: ey,
+            radius: e.radius,
+            color: e.isWarden ? '#ffd23f' : (hostile ? '#ff5268' : '#5ef2ff'),
+            colorInt: e.isWarden ? 0xffd23f : (hostile ? 0xff5268 : 0x5ef2ff),
+            title: e.name,
+            badge: e.isWarden ? 'WARDEN' : (hostile ? 'HOSTILE' : 'PASSIVE'),
+            sizeText: `LEVEL ${e.level}`,
+            metricLabel: 'HULL HP',
+            metricValue: `${e.hp} / ${e.maxHp}`,
+            metricColor: hostile ? '#ff8e98' : '#7defff'
+          };
+          break;
+        }
+      }
+    }
+
+    // Hover ISS Base or Warp Portals (Solo)
+    if (!found && latestSnapshot.station) {
+      const st = latestSnapshot.station;
+      if (Math.hypot(worldPos.x - st.x, worldPos.y - st.y) <= st.radius) {
+        found = {
+          kind: 'station',
+          x: st.x,
+          y: st.y,
+          radius: st.radius,
+          color: '#5ef2ff',
+          colorInt: 0x5ef2ff,
+          title: 'ISS ORBITAL BASE',
+          badge: 'SAFE ZONE',
+          sizeText: 'SELL / UPGRADE / REPAIR',
+          metricLabel: 'ACTION',
+          metricValue: 'PRESS [F] WHEN DOCKED',
+          metricColor: '#3de68c'
+        };
+      }
+    }
+    if (!found && latestSnapshot.portals) {
+      for (const pt of latestSnapshot.portals) {
+        if (Math.hypot(worldPos.x - pt.x, worldPos.y - pt.y) <= 72) {
+          found = {
+            kind: 'portal',
+            x: pt.x,
+            y: pt.y,
+            radius: 68,
+            color: pt.color,
+            colorInt: pt.colorInt,
+            title: `PORTAL → ${pt.label}`,
+            badge: `REC. LV.${pt.recommendedLevel}`,
+            sizeText: pt.targetName.toUpperCase(),
+            metricLabel: 'ACTION',
+            metricValue: 'PRESS [F] TO WARP',
+            metricColor: '#ffd23f'
+          };
+          break;
+        }
       }
     }
 
@@ -935,9 +1873,9 @@
     }[ch]));
   }
 
-  // Send player inputs to server at 30Hz
+  // Send player inputs to server at 30Hz (MP only)
   setInterval(() => {
-    if (!inGame || !latestSnapshot || !latestSnapshot.self || !latestSnapshot.self.alive) return;
+    if (!socket || !socket.connected || gameMode !== 'mp' || !inGame || !latestSnapshot || !latestSnapshot.self || !latestSnapshot.self.alive) return;
     const selfNode = renderer.shipNodes.get(selfId);
     const selfPos = selfNode
       ? { x: selfNode.container.x, y: selfNode.container.y }
@@ -946,9 +1884,31 @@
     socket.emit('input', input);
   }, 1000 / 30);
 
+  // On native Android app, default to offline-ready Solo Expedition
+  if (isNativeMobile) {
+    setTitleMode('sp');
+  }
+
   // Main 60+ FPS PixiJS render loop
   renderer.app.ticker.add((ticker) => {
     const dt = Math.min(0.05, ticker.deltaMS / 1000);
+    if (gameMode === 'sp' && inGame && spWorld) {
+      const selfNode = renderer.shipNodes.get(selfId);
+      const selfPos = selfNode
+        ? { x: selfNode.container.x, y: selfNode.container.y }
+        : { x: spWorld.player.x, y: spWorld.player.y };
+      const blocked = baseModalOpen || invOpen;
+      const input = blocked
+        ? { ax: 0, ay: 0, angle: spWorld.player.angle, firing: false }
+        : controls.getInput(selfPos, renderer);
+      spWorld.setInput(input);
+      spWorld.update(dt);
+      const snap = spWorld.getSnapshot();
+      latestSnapshot = snap;
+      renderer.handleServerEvents(snap.events, selfId);
+      processFeedEvents(snap.events);
+      updateHud(snap);
+    }
     renderer.syncState(latestSnapshot, selfId, dt);
     updateHoverScanner();
   });

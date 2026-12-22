@@ -36,7 +36,7 @@ class GameWorld {
     this.nextProjectileId = 1;
     this.nextBotId = 1;
 
-    this.mineralDefs = Object.values(CONFIG.MINERALS);
+    this.mineralDefs = Object.values(CONFIG.MINERALS).filter((m) => m.weight > 0);
     this.asteroidSizeDefs = Object.values(CONFIG.ASTEROID_SIZES);
 
     this.populateInitialWorld();

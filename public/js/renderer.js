@@ -22,6 +22,11 @@
         shake: 0
       };
 
+      this.worldWidth = CONFIG.WORLD.WIDTH;
+      this.worldHeight = CONFIG.WORLD.HEIGHT;
+      this.currentThemeId = null;
+      this.sectorBgSprite = null;
+
       this.layers = {};
       this.starLayers = [];
       this.nebulaSprites = [];
@@ -30,12 +35,17 @@
       this.mineralNodes = new Map();
       this.asteroidNodes = new Map();
       this.projectileNodes = new Map();
+      this.enemyNodes = new Map();
+      this.dropNodes = new Map();
+      this.portalNodes = new Map();
+      this.stationNode = null;
 
       this.particles = [];
       this.floatingTexts = [];
       this.hoveredTarget = null;
       this.hoverGraphic = null;
       this.magnetGraphic = null;
+      this.compassGraphic = null;
       this.elapsed = 0;
     }
 
@@ -61,20 +71,26 @@
       this.worldContainer = new PIXI.Container();
 
       this.layers.grid = new PIXI.Container();
+      this.layers.stationPortals = new PIXI.Container();
       this.layers.minerals = new PIXI.Container();
+      this.layers.drops = new PIXI.Container();
       this.layers.asteroids = new PIXI.Container();
       this.layers.particlesBack = new PIXI.Container();
       this.layers.projectiles = new PIXI.Container();
+      this.layers.enemies = new PIXI.Container();
       this.layers.ships = new PIXI.Container();
       this.layers.particlesFront = new PIXI.Container();
       this.layers.overlay = new PIXI.Container();
 
       this.worldContainer.addChild(
         this.layers.grid,
+        this.layers.stationPortals,
         this.layers.minerals,
+        this.layers.drops,
         this.layers.asteroids,
         this.layers.particlesBack,
         this.layers.projectiles,
+        this.layers.enemies,
         this.layers.ships,
         this.layers.particlesFront,
         this.layers.overlay
@@ -82,11 +98,19 @@
 
       this.app.stage.addChild(this.bgContainer, this.worldContainer);
 
+      this.sectorBgSprite = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.sectorBgSprite.anchor.set(0.5);
+      this.sectorBgSprite.visible = false;
+      this.bgContainer.addChild(this.sectorBgSprite);
+
       this.buildStarfield();
-      this.buildWorldGrid();
+      this.buildWorldGrid(this.worldWidth, this.worldHeight, 0xff4757);
 
       this.magnetGraphic = new PIXI.Graphics();
       this.layers.particlesBack.addChild(this.magnetGraphic);
+
+      this.compassGraphic = new PIXI.Graphics();
+      this.layers.overlay.addChild(this.compassGraphic);
 
       this.hoverGraphic = new PIXI.Graphics();
       this.layers.overlay.addChild(this.hoverGraphic);
@@ -158,9 +182,70 @@
       }
     }
 
-    buildWorldGrid() {
-      const W = this.CONFIG.WORLD.WIDTH;
-      const H = this.CONFIG.WORLD.HEIGHT;
+    setSectorTheme(themeId, worldW = this.CONFIG.WORLD.WIDTH, worldH = this.CONFIG.WORLD.HEIGHT, borderColor = 0xff4757) {
+      if (this.worldWidth !== worldW || this.worldHeight !== worldH || this.lastBorderColor !== borderColor) {
+        this.worldWidth = worldW;
+        this.worldHeight = worldH;
+        this.buildWorldGrid(worldW, worldH, borderColor);
+      }
+
+      if (this.currentThemeId === themeId) return;
+      this.currentThemeId = themeId;
+
+      if (!themeId || !window.KosmoBackdrops) {
+        this.sectorBgSprite.visible = false;
+        for (const n of this.nebulaSprites) n.sprite.visible = true;
+        return;
+      }
+
+      const tex = window.KosmoBackdrops.getSectorTexture(themeId);
+      if (tex) {
+        this.sectorBgSprite.texture = tex;
+        this.sectorBgSprite.visible = true;
+        this.sectorBgSprite.alpha = 0.94;
+        // Let the rich sector backdrop shine cleanly behind the pixel stars
+        for (const n of this.nebulaSprites) n.sprite.visible = false;
+      } else {
+        this.sectorBgSprite.visible = false;
+        for (const n of this.nebulaSprites) n.sprite.visible = true;
+      }
+    }
+
+    clearWorldEntities() {
+      const clearMap = (map, layer) => {
+        for (const node of map.values()) {
+          if (node.container && node.container.parent === layer) {
+            layer.removeChild(node.container);
+          }
+          if (node.container) node.container.destroy({ children: true });
+        }
+        map.clear();
+      };
+      clearMap(this.shipNodes, this.layers.ships);
+      clearMap(this.mineralNodes, this.layers.minerals);
+      clearMap(this.asteroidNodes, this.layers.asteroids);
+      clearMap(this.projectileNodes, this.layers.projectiles);
+      clearMap(this.enemyNodes, this.layers.enemies);
+      clearMap(this.dropNodes, this.layers.drops);
+      clearMap(this.portalNodes, this.layers.stationPortals);
+
+      if (this.stationNode) {
+        this.layers.stationPortals.removeChild(this.stationNode.container);
+        this.stationNode.container.destroy({ children: true });
+        this.stationNode = null;
+      }
+      this.hoveredTarget = null;
+      if (this.magnetGraphic) this.magnetGraphic.clear();
+      if (this.compassGraphic) this.compassGraphic.clear();
+      if (this.hoverGraphic) this.hoverGraphic.clear();
+    }
+
+    buildWorldGrid(W = this.worldWidth, H = this.worldHeight, borderColor = 0xff4757) {
+      this.lastBorderColor = borderColor;
+      while (this.layers.grid.children.length > 0) {
+        const child = this.layers.grid.removeChildAt(0);
+        child.destroy();
+      }
       const g = new PIXI.Graphics();
 
       // Ultra-subtle dark sector grid lines
@@ -171,11 +256,11 @@
       for (let y = step; y < H; y += step) {
         g.moveTo(0, y).lineTo(W, y);
       }
-      g.stroke({ width: 1, color: 0x161d31, alpha: 0.45 });
+      g.stroke({ width: 1, color: 0x161d31, alpha: 0.36 });
 
       // Glowing sector border
-      g.rect(0, 0, W, H).stroke({ width: 4, color: 0xff4757, alpha: 0.72 });
-      g.rect(-10, -10, W + 20, H + 20).stroke({ width: 2, color: 0xff4757, alpha: 0.25 });
+      g.rect(0, 0, W, H).stroke({ width: 4, color: borderColor, alpha: 0.72 });
+      g.rect(-10, -10, W + 20, H + 20).stroke({ width: 2, color: borderColor, alpha: 0.25 });
 
       this.layers.grid.addChild(g);
     }
@@ -404,6 +489,76 @@
               life: 0.25
             });
           }
+        } else if (ev.type === 'spPickup') {
+          for (let i = 0; i < 9; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 35 + Math.random() * 95;
+            this.spawnParticle({
+              x: ev.x,
+              y: ev.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: ev.colorInt || 0xffd23f,
+              scale: 0.95 + Math.random() * 0.85,
+              life: 0.34 + Math.random() * 0.2
+            });
+          }
+          this.spawnFloatingText(ev.x, ev.y - 16, `+${ev.qty} ${ev.name.toUpperCase()}`, ev.color || '#ffd23f');
+        } else if (ev.type === 'spCargoFull') {
+          this.spawnFloatingText(ev.x, ev.y - 24, 'CARGO FULL! RETURN TO BASE', '#ff9f43');
+        } else if (ev.type === 'spXp') {
+          this.spawnFloatingText(ev.x, ev.y - 12, `+${ev.amount} XP`, '#5ef2ff');
+        } else if (ev.type === 'spLevelUp') {
+          this.spawnRing(ev.x, ev.y, 0x7dff3a, 3.0, 0.55);
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 2.2, 0.42);
+          this.spawnFloatingText(ev.x, ev.y - 36, `LEVEL UP! LV.${ev.level}`, '#7dff3a');
+        } else if (ev.type === 'spSell') {
+          this.spawnRing(ev.x, ev.y, 0xffd23f, 2.2, 0.4);
+          this.spawnFloatingText(ev.x, ev.y - 26, `SOLD +$${ev.amount}`, '#ffd23f');
+        } else if (ev.type === 'spWarp') {
+          this.spawnRing(ev.x, ev.y, ev.colorInt || 0x5ef2ff, 3.4, 0.6);
+          this.spawnFloatingText(ev.x, ev.y - 34, `SECTOR ${ev.index}: ${ev.mapName.toUpperCase()}`, '#e8f5ff');
+        } else if (ev.type === 'spUpgrade') {
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 2.2, 0.42);
+          this.spawnFloatingText(ev.x, ev.y - 24, `${ev.label} LV.${ev.level}!`, '#5ef2ff');
+        } else if (ev.type === 'enemyKilled' && ev.isWarden) {
+          this.addShake(16);
+          this.spawnFloatingText(ev.x, ev.y - 38, `WARDEN DEFEATED!`, '#ffd23f');
+        } else if (ev.type === 'spShieldHit') {
+          for (let i = 0; i < 6; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 45 + Math.random() * 110;
+            this.spawnParticle({
+              x: ev.x,
+              y: ev.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: 0x5ef2ff,
+              scale: 0.9,
+              life: 0.26
+            });
+          }
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 1.45, 0.22);
+        } else if (ev.type === 'spShieldBreak') {
+          for (let i = 0; i < 14; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 65 + Math.random() * 170;
+            this.spawnParticle({
+              x: ev.x,
+              y: ev.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: i % 2 === 0 ? 0xffffff : 0x5ef2ff,
+              scale: 1.15,
+              life: 0.36
+            });
+          }
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 2.3, 0.38);
+          this.spawnFloatingText(ev.x, ev.y - 30, 'SHIELD DOWN!', '#5ef2ff');
+        } else if (ev.type === 'spShipEquip') {
+          this.spawnRing(ev.x, ev.y, 0xffd23f, 2.4, 0.44);
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 1.9, 0.36);
+          this.spawnFloatingText(ev.x, ev.y - 28, `${ev.label} EQUIPPED`, '#ffd23f');
         }
       }
     }
@@ -413,8 +568,8 @@
       const smooth = Math.min(1, dt * 16);
 
       // Update camera target
-      let targetX = this.CONFIG.WORLD.WIDTH / 2 + Math.cos(this.elapsed * 0.12) * 320;
-      let targetY = this.CONFIG.WORLD.HEIGHT / 2 + Math.sin(this.elapsed * 0.09) * 260;
+      let targetX = this.worldWidth / 2 + Math.cos(this.elapsed * 0.12) * 320;
+      let targetY = this.worldHeight / 2 + Math.sin(this.elapsed * 0.09) * 260;
 
       if (snapshot && snapshot.self && snapshot.self.alive) {
         const selfNode = this.shipNodes.get(selfId);
@@ -443,11 +598,17 @@
       this.updateStarfield(sw, sh);
 
       if (snapshot) {
+        const sp = snapshot.singleplayer || null;
+        this.syncStation(snapshot.station || null, Boolean(sp && sp.nearStation));
+        this.syncPortals(snapshot.portals || [], sp ? sp.level : 1);
         this.syncMinerals(snapshot.minerals, smooth);
+        this.syncDrops(snapshot.drops || [], smooth);
         this.syncAsteroids(snapshot.asteroids, smooth);
         this.syncProjectiles(snapshot.projectiles, smooth);
+        this.syncEnemies(snapshot.enemies || [], smooth);
         this.syncShips(snapshot.players, selfId, smooth);
         this.drawMagnetEffects(snapshot, selfId);
+        this.drawCompassHints(snapshot, selfId);
       }
 
       this.updateParticles(dt);
@@ -456,6 +617,19 @@
     }
 
     updateStarfield(sw, sh) {
+      if (this.sectorBgSprite && this.sectorBgSprite.visible) {
+        const pad = 420;
+        const size = Math.max(sw + pad, sh + pad, 1650);
+        this.sectorBgSprite.width = size;
+        this.sectorBgSprite.height = size;
+        const maxShiftX = Math.max(0, (size - sw) * 0.5);
+        const maxShiftY = Math.max(0, (size - sh) * 0.5);
+        const nx = Math.max(0, Math.min(1, this.camera.x / Math.max(1, this.worldWidth)));
+        const ny = Math.max(0, Math.min(1, this.camera.y / Math.max(1, this.worldHeight)));
+        this.sectorBgSprite.x = sw / 2 - (nx - 0.5) * 2 * maxShiftX;
+        this.sectorBgSprite.y = sh / 2 - (ny - 0.5) * 2 * maxShiftY;
+      }
+
       for (const n of this.nebulaSprites) {
         const wrapW = sw + 800;
         const wrapH = sh + 800;
@@ -482,6 +656,311 @@
             item.halo.x = item.sprite.x;
             item.halo.y = item.sprite.y;
             item.halo.alpha = 0.14 + 0.14 * twinkle;
+          }
+        }
+      }
+    }
+
+    syncStation(station, nearStation) {
+      if (!station) {
+        if (this.stationNode) {
+          this.layers.stationPortals.removeChild(this.stationNode.container);
+          this.stationNode.container.destroy({ children: true });
+          this.stationNode = null;
+        }
+        return;
+      }
+
+      if (!this.stationNode) {
+        const container = new PIXI.Container();
+        container.x = station.x;
+        container.y = station.y;
+
+        const safeRing = new PIXI.Graphics();
+        safeRing.circle(0, 0, station.safeZoneRadius).stroke({ width: 2, color: 0x3de68c, alpha: 0.16 });
+        safeRing.circle(0, 0, station.safeZoneRadius).fill({ color: 0x3de68c, alpha: 0.02 });
+
+        const dockRing = new PIXI.Graphics();
+        dockRing.circle(0, 0, station.dockRadius).stroke({ width: 2.5, color: 0x5ef2ff, alpha: 0.35 });
+
+        const coreGlow = new PIXI.Sprite(this.atlas.glow);
+        coreGlow.anchor.set(0.5);
+        coreGlow.tint = 0x5ef2ff;
+        coreGlow.blendMode = 'add';
+        coreGlow.alpha = 0.28;
+        coreGlow.scale.set(2.8);
+
+        const sprite = new PIXI.Sprite(this.atlas.station);
+        sprite.anchor.set(0.5);
+        sprite.scale.set(1.65);
+
+        const labelStyle = new PIXI.TextStyle({
+          fontFamily: '"Silkscreen", monospace',
+          fontSize: 12,
+          fill: '#8bf7ff',
+          stroke: { color: '#040509', width: 4 }
+        });
+        const label = new PIXI.Text({ text: 'ISS BASE // SAFE ZONE', style: labelStyle });
+        label.anchor.set(0.5);
+        label.y = -112;
+
+        container.addChild(safeRing, dockRing, coreGlow, sprite, label);
+        this.layers.stationPortals.addChild(container);
+        this.stationNode = { container, safeRing, dockRing, coreGlow, sprite, label };
+      }
+
+      this.stationNode.sprite.rotation = Math.sin(this.elapsed * 0.15) * 0.08;
+      this.stationNode.dockRing.alpha = nearStation ? 0.9 + Math.sin(this.elapsed * 6) * 0.1 : 0.45 + Math.sin(this.elapsed * 2) * 0.15;
+      this.stationNode.coreGlow.alpha = nearStation ? 0.42 : 0.24;
+    }
+
+    syncPortals(portals, playerLevel) {
+      const seen = new Set();
+      for (const pt of portals) {
+        seen.add(pt.id);
+        let node = this.portalNodes.get(pt.id);
+        if (!node) {
+          const container = new PIXI.Container();
+          container.x = pt.x;
+          container.y = pt.y;
+
+          const halo = new PIXI.Sprite(this.atlas.glow);
+          halo.anchor.set(0.5);
+          halo.tint = pt.colorInt;
+          halo.blendMode = 'add';
+          halo.alpha = 0.52;
+          halo.scale.set(2.35);
+
+          const swirl = new PIXI.Sprite(this.atlas.portalSwirl);
+          swirl.anchor.set(0.5);
+          swirl.tint = pt.colorInt;
+          swirl.blendMode = 'add';
+          swirl.scale.set(1.1);
+
+          const ring = new PIXI.Graphics();
+          ring.circle(0, 0, 62).stroke({ width: 3, color: pt.colorInt, alpha: 0.78 });
+          ring.circle(0, 0, 74).stroke({ width: 1.5, color: 0xffffff, alpha: 0.35 });
+
+          const titleStyle = new PIXI.TextStyle({
+            fontFamily: '"Silkscreen", monospace',
+            fontSize: 12,
+            fill: pt.color,
+            stroke: { color: '#040509', width: 4 }
+          });
+          const title = new PIXI.Text({ text: `→ ${pt.label}`, style: titleStyle });
+          title.anchor.set(0.5);
+          title.y = -88;
+
+          const subStyle = new PIXI.TextStyle({
+            fontFamily: '"Silkscreen", monospace',
+            fontSize: 10,
+            fill: '#ffd23f',
+            stroke: { color: '#040509', width: 3 }
+          });
+          const sub = new PIXI.Text({ text: `REC. LV.${pt.recommendedLevel}`, style: subStyle });
+          sub.anchor.set(0.5);
+          sub.y = 82;
+
+          container.addChild(halo, swirl, ring, title, sub);
+          this.layers.stationPortals.addChild(container);
+          node = { container, halo, swirl, sub, pt };
+          this.portalNodes.set(pt.id, node);
+        }
+
+        const ready = playerLevel >= pt.recommendedLevel;
+        node.swirl.rotation = this.elapsed * 1.45;
+        node.halo.scale.set(2.25 + Math.sin(this.elapsed * 3) * 0.16);
+        node.sub.style.fill = ready ? '#7dff3a' : '#ffd23f';
+        node.sub.text = ready ? `READY • LV.${pt.recommendedLevel}+` : `REC. LV.${pt.recommendedLevel}`;
+
+        if (Math.random() < 0.18) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 46 + Math.random() * 24;
+          this.spawnParticle({
+            x: pt.x + Math.cos(ang) * r,
+            y: pt.y + Math.sin(ang) * r,
+            vx: -Math.cos(ang) * 28,
+            vy: -Math.sin(ang) * 28,
+            color: pt.colorInt,
+            scale: 0.9,
+            life: 0.55,
+            back: true
+          });
+        }
+      }
+
+      for (const [id, node] of this.portalNodes) {
+        if (!seen.has(id)) {
+          this.layers.stationPortals.removeChild(node.container);
+          node.container.destroy({ children: true });
+          this.portalNodes.delete(id);
+        }
+      }
+    }
+
+    syncDrops(drops, smooth) {
+      const seen = new Set();
+      for (const dr of drops) {
+        seen.add(dr.id);
+        let node = this.dropNodes.get(dr.id);
+        if (!node) {
+          const container = new PIXI.Container();
+          container.x = dr.x;
+          container.y = dr.y;
+
+          const glow = new PIXI.Sprite(this.atlas.glow);
+          glow.anchor.set(0.5);
+          glow.tint = dr.colorInt;
+          glow.blendMode = 'add';
+          glow.alpha = 0.65;
+          glow.scale.set(0.8);
+
+          const tex = this.atlas.drops[dr.itemId] || this.atlas.pixel;
+          const sprite = new PIXI.Sprite(tex);
+          sprite.anchor.set(0.5);
+          sprite.scale.set(1.1);
+
+          container.addChild(glow, sprite);
+          this.layers.drops.addChild(container);
+          node = { container, glow, sprite, phase: Math.random() * 6.28 };
+          this.dropNodes.set(dr.id, node);
+        }
+
+        node.container.x = lerp(node.container.x, dr.x, smooth);
+        node.container.y = lerp(node.container.y, dr.y, smooth);
+        const bob = Math.sin(this.elapsed * 4.2 + node.phase);
+        node.sprite.y = bob * 3;
+        node.glow.alpha = 0.5 + bob * 0.2;
+      }
+
+      for (const [id, node] of this.dropNodes) {
+        if (!seen.has(id)) {
+          this.layers.drops.removeChild(node.container);
+          node.container.destroy({ children: true });
+          this.dropNodes.delete(id);
+        }
+      }
+    }
+
+    syncEnemies(enemies, smooth) {
+      const seen = new Set();
+      for (const e of enemies) {
+        seen.add(e.id);
+        let node = this.enemyNodes.get(e.id);
+        if (!node) {
+          const container = new PIXI.Container();
+          container.x = e.x;
+          container.y = e.y;
+
+          const aura = new PIXI.Sprite(this.atlas.glow);
+          aura.anchor.set(0.5);
+          aura.tint = e.isWarden ? 0xffd23f : e.colorInt;
+          aura.blendMode = 'add';
+          aura.alpha = e.isWarden ? 0.55 : 0.26;
+          aura.scale.set(e.isWarden ? 1.8 : 1.05);
+
+          const statusRing = new PIXI.Graphics();
+
+          const tex = this.atlas.enemies[e.type] || this.atlas.asteroids[0];
+          const sprite = new PIXI.Sprite(tex);
+          sprite.anchor.set(0.5);
+          sprite.scale.set((e.radius * 2.15) / Math.max(1, tex.width));
+
+          const tagStyle = new PIXI.TextStyle({
+            fontFamily: '"Silkscreen", monospace',
+            fontSize: e.isWarden ? 11 : 10,
+            fill: e.isWarden ? '#ffd23f' : (e.behavior === 'passive' ? '#7defff' : '#ff9ca8'),
+            stroke: { color: '#040509', width: 3 }
+          });
+          const label = new PIXI.Text({
+            text: e.isWarden ? `★ LV.${e.level} WARDEN` : `LV.${e.level} ${e.name}`,
+            style: tagStyle
+          });
+          label.anchor.set(0.5);
+          label.y = -(e.radius + 16);
+
+          const hpBar = new PIXI.Graphics();
+          container.addChild(aura, statusRing, sprite, hpBar, label);
+          this.layers.enemies.addChild(container);
+          node = { container, aura, statusRing, sprite, hpBar, label, lastHp: -1, lastHostile: null };
+          this.enemyNodes.set(e.id, node);
+        }
+
+        node.container.x = lerp(node.container.x, e.x, smooth);
+        node.container.y = lerp(node.container.y, e.y, smooth);
+        node.sprite.rotation = Math.sin(this.elapsed * 2 + e.id) * 0.14;
+
+        const isHostile = e.behavior === 'hostile' || e.provoked;
+        if (node.lastHostile !== isHostile) {
+          node.lastHostile = isHostile;
+          node.statusRing.clear();
+          const ringColor = e.isWarden ? 0xffd23f : (isHostile ? 0xff4757 : 0x5ef2ff);
+          node.statusRing.circle(0, 0, e.radius + 7).stroke({
+            width: e.isWarden ? 2.5 : 1.5,
+            color: ringColor,
+            alpha: e.isWarden ? 0.72 : (isHostile ? 0.42 : 0.28)
+          });
+          node.label.style.fill = e.isWarden ? '#ffd23f' : (isHostile ? '#ff8b99' : '#7defff');
+        }
+
+        if (node.lastHp !== e.hp) {
+          node.lastHp = e.hp;
+          node.hpBar.clear();
+          const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+          const barW = Math.max(36, e.radius * 1.45);
+          const col = e.isWarden ? 0xffd23f : (isHostile ? 0xff4757 : 0x5ef2ff);
+          node.hpBar.rect(-barW / 2 - 1, e.radius + 7, barW + 2, 5).fill(0x090c14);
+          node.hpBar.rect(-barW / 2, e.radius + 8, barW * ratio, 3).fill(col);
+        }
+      }
+
+      for (const [id, node] of this.enemyNodes) {
+        if (!seen.has(id)) {
+          this.layers.enemies.removeChild(node.container);
+          node.container.destroy({ children: true });
+          this.enemyNodes.delete(id);
+        }
+      }
+    }
+
+    drawCompassHints(snapshot, selfId) {
+      const g = this.compassGraphic;
+      if (!g) return;
+      g.clear();
+      if (!snapshot || !snapshot.singleplayer || !snapshot.self || !snapshot.self.alive) return;
+
+      const shipNode = this.shipNodes.get(selfId);
+      const sx = shipNode ? shipNode.container.x : snapshot.self.x;
+      const sy = shipNode ? shipNode.container.y : snapshot.self.y;
+      const sp = snapshot.singleplayer;
+
+      const drawChevron = (tx, ty, color, distThreshold) => {
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < distThreshold) return;
+        const ang = Math.atan2(dy, dx);
+        const r = 68;
+        const cx = sx + Math.cos(ang) * r;
+        const cy = sy + Math.sin(ang) * r;
+        g.moveTo(cx + Math.cos(ang) * 9, cy + Math.sin(ang) * 9)
+          .lineTo(cx + Math.cos(ang + 2.4) * 7, cy + Math.sin(ang + 2.4) * 7)
+          .lineTo(cx + Math.cos(ang - 2.4) * 7, cy + Math.sin(ang - 2.4) * 7)
+          .closePath()
+          .fill({ color, alpha: 0.78 });
+      };
+
+      // Always guide back to ISS Base when cargo is filling up or player is far
+      if (snapshot.station) {
+        const cargoPct = sp.cargoMax > 0 ? sp.cargoUsed / sp.cargoMax : 0;
+        drawChevron(snapshot.station.x, snapshot.station.y, cargoPct >= 0.75 ? 0xffd23f : 0x5ef2ff, cargoPct >= 0.75 ? 280 : 620);
+      }
+
+      // Guide toward forward Warp Portal when player reaches recommended level
+      if (snapshot.portals) {
+        for (const pt of snapshot.portals) {
+          if (pt.recommendedLevel > sp.map.recommendedLevel && sp.level >= pt.recommendedLevel) {
+            drawChevron(pt.x, pt.y, pt.colorInt, 320);
           }
         }
       }
@@ -710,9 +1189,12 @@
           aura.alpha = 0.25;
           aura.scale.set(0.95);
 
-          const sprite = new PIXI.Sprite(this.atlas.ships[p.colorId] || this.atlas.ships.ember);
+          const shipTex = (p.shipId && this.atlas.shipClasses && this.atlas.shipClasses[p.shipId])
+            ? (this.atlas.shipClasses[p.shipId][p.colorId] || this.atlas.ships[p.colorId] || this.atlas.ships.ember)
+            : (this.atlas.ships[p.colorId] || this.atlas.ships.ember);
+          const sprite = new PIXI.Sprite(shipTex);
           sprite.anchor.set(0.5);
-          sprite.scale.set(1.18);
+          sprite.scale.set(p.shipScale || 1.18);
 
           const nameStyle = new PIXI.TextStyle({
             fontFamily: '"Silkscreen", "Chakra Petch", monospace',
@@ -724,6 +1206,7 @@
           label.anchor.set(0.5);
           label.y = -34;
 
+          const energyShieldRing = new PIXI.Graphics();
           const hpBar = new PIXI.Graphics();
 
           // Nebula Bubble Shield layers (hidden unless shieldActive)
@@ -749,11 +1232,12 @@
 
           shieldGroup.addChild(shieldAura, shieldBubble, shieldSwirl);
 
-          container.addChild(aura, sprite, shieldGroup, hpBar, label);
+          container.addChild(aura, energyShieldRing, sprite, shieldGroup, hpBar, label);
           this.layers.ships.addChild(container);
           node = {
             container,
             aura,
+            energyShieldRing,
             sprite,
             shieldGroup,
             shieldAura,
@@ -761,9 +1245,25 @@
             shieldSwirl,
             hpBar,
             label,
-            colorInt: colorDef.int
+            colorInt: colorDef.int,
+            lastShipId: p.shipId || null,
+            lastColorId: p.colorId,
+            lastHp: -1,
+            lastMaxHp: -1,
+            lastShield: -1,
+            lastMaxShield: -1
           };
           this.shipNodes.set(p.id, node);
+        }
+
+        if (node.lastShipId !== (p.shipId || null) || node.lastColorId !== p.colorId) {
+          node.lastShipId = p.shipId || null;
+          node.lastColorId = p.colorId;
+          const nextTex = (p.shipId && this.atlas.shipClasses && this.atlas.shipClasses[p.shipId])
+            ? (this.atlas.shipClasses[p.shipId][p.colorId] || this.atlas.ships[p.colorId] || this.atlas.ships.ember)
+            : (this.atlas.ships[p.colorId] || this.atlas.ships.ember);
+          node.sprite.texture = nextTex;
+          node.sprite.scale.set(p.shipScale || 1.18);
         }
 
         node.container.x = lerp(node.container.x, p.x, smooth);
@@ -818,16 +1318,37 @@
           });
         }
 
-        // HP bar beneath ship (redraw only when HP changes)
-        if (node.lastHp !== p.hp || node.lastMaxHp !== p.maxHp) {
+        // Subtle passive energy shield aura (Solo Expedition ship classes)
+        const sVal = p.shield || 0;
+        const sMax = p.maxShield || 0;
+        if (node.lastShield !== sVal || node.lastMaxShield !== sMax || node.lastHp !== p.hp || node.lastMaxHp !== p.maxHp) {
           node.lastHp = p.hp;
           node.lastMaxHp = p.maxHp;
+          node.lastShield = sVal;
+          node.lastMaxShield = sMax;
+
+          node.energyShieldRing.clear();
+          if (sMax > 0 && sVal > 0) {
+            const sRatio = Math.max(0, Math.min(1, sVal / sMax));
+            const r = Math.round(24 * ((p.shipScale || 1.18) / 1.18));
+            node.energyShieldRing.circle(0, 0, r).stroke({ width: 2, color: 0x5ef2ff, alpha: 0.16 + sRatio * 0.29 });
+            node.energyShieldRing.circle(0, 0, r).fill({ color: 0x5ef2ff, alpha: 0.03 + sRatio * 0.04 });
+          }
+
           const ratio = Math.max(0, Math.min(1, p.hp / p.maxHp));
           const barW = 42;
           const hpColor = ratio > 0.55 ? 0x3de68c : ratio > 0.28 ? 0xffd23f : 0xff4757;
           node.hpBar.clear();
-          node.hpBar.rect(-barW / 2 - 1, 25, barW + 2, 6).fill(0x090c14);
-          node.hpBar.rect(-barW / 2, 26, barW * ratio, 4).fill(hpColor);
+          if (sMax > 0) {
+            const sRatio = Math.max(0, Math.min(1, sVal / sMax));
+            node.hpBar.rect(-barW / 2 - 1, 21, barW + 2, 5).fill(0x090c14);
+            node.hpBar.rect(-barW / 2, 22, barW * sRatio, 3).fill(0x5ef2ff);
+            node.hpBar.rect(-barW / 2 - 1, 26, barW + 2, 6).fill(0x090c14);
+            node.hpBar.rect(-barW / 2, 27, barW * ratio, 4).fill(hpColor);
+          } else {
+            node.hpBar.rect(-barW / 2 - 1, 25, barW + 2, 6).fill(0x090c14);
+            node.hpBar.rect(-barW / 2, 26, barW * ratio, 4).fill(hpColor);
+          }
         }
       }
 
@@ -857,7 +1378,7 @@
           g.circle(sx, sy, p.magnetRadius).stroke({ width: 1.5, color: 0x5ef2ff, alpha: pulseAlpha });
         }
 
-        // Faint magnetic tractor beams pulling nearby ores
+        // Faint magnetic tractor beams pulling nearby ores & alien drops
         for (const m of snapshot.minerals) {
           const mNode = this.mineralNodes.get(m.id);
           const mx = mNode ? mNode.container.x : m.x;
@@ -871,6 +1392,21 @@
               color: def ? def.colorInt : 0x5ef2ff,
               alpha: 0.14 + strength * 0.34
             });
+          }
+        }
+        if (snapshot.drops) {
+          for (const dr of snapshot.drops) {
+            const dNode = this.dropNodes.get(dr.id);
+            const dx = dNode ? dNode.container.x : dr.x;
+            const dy = dNode ? dNode.container.y : dr.y;
+            const dist = Math.hypot(dx - sx, dy - sy);
+            if (dist < p.magnetRadius + dr.radius + 14 && dist > 16) {
+              g.moveTo(sx, sy).lineTo(dx, dy).stroke({
+                width: 1.5,
+                color: dr.colorInt || 0xffd23f,
+                alpha: 0.35
+              });
+            }
           }
         }
       }

@@ -17,15 +17,30 @@
   <!-- TITLE / QUICK LAUNCH OVERLAY -->
   <div id="title-screen" class="overlay-center">
     <div class="title-block">
-      <div class="sector-tag">
-        <span class="pulse-dot"></span>
-        <span>DEEP SECTOR 09 // LIVE MULTIPLAYER</span>
+      <div class="sector-tag" id="sector-tag">
+        <span class="pulse-dot" id="sector-dot"></span>
+        <span id="sector-tag-text">DEEP SECTOR 09 // LIVE MULTIPLAYER</span>
       </div>
       <h1 class="game-logo">KOSMOBRAWL</h1>
-      <p class="game-tagline">MINE RARE ORES &bull; SURVIVE ASTEROIDS &bull; OUTGUN PILOTS</p>
+      <p class="game-tagline" id="game-tagline">MINE RARE ORES &bull; SURVIVE ASTEROIDS &bull; OUTGUN PILOTS</p>
     </div>
 
     <div class="launch-panel">
+      <div class="mode-selector" role="tablist" aria-label="Game Mode">
+        <button id="mode-mp" class="mode-tab active" type="button" role="tab" aria-selected="true">MULTIPLAYER .IO</button>
+        <button id="mode-sp" class="mode-tab" type="button" role="tab" aria-selected="false">SOLO EXPEDITION</button>
+      </div>
+
+      <div id="sp-save-strip" class="sp-save-strip hidden">
+        <span id="sp-save-text" class="sp-save-text">NEW EXPEDITION</span>
+        <button id="btn-reset-save" class="btn-reset-save hidden" type="button">RESET SAVE</button>
+      </div>
+
+      <div id="server-url-row" class="input-row hidden">
+        <label for="server-url-input" class="field-label">MULTIPLAYER SERVER URL</label>
+        <input id="server-url-input" type="text" placeholder="http://kosmobrawl.duckdns.org:3000" autocomplete="off" spellcheck="false" />
+      </div>
+
       <div class="input-row">
         <label for="pilot-name" class="field-label">PILOT CALLSIGN</label>
         <input id="pilot-name" type="text" maxlength="16" placeholder="ENTER CALLSIGN..." autocomplete="off" spellcheck="false" />
@@ -37,10 +52,10 @@
       </div>
 
       <button id="btn-launch" class="btn-launch" type="button">
-        <span>[ LAUNCH SHIP ]</span>
+        <span id="btn-launch-text">[ LAUNCH SHIP ]</span>
       </button>
 
-      <div class="controls-strip">
+      <div id="controls-strip" class="controls-strip">
         <span><b>WASD</b> MOVE</span>
         <span><b>1-5</b> EQUIP / 2x+E UPGRADE</span>
         <span><b>Q</b> PATCH HULL</span>
@@ -67,6 +82,16 @@
         </div>
       </div>
 
+      <div id="sp-shield-wrap" class="shield-hud-wrap hidden">
+        <div class="hp-header">
+          <span>SHIELD</span>
+          <span id="hud-shield-text">30 / 30 &bull; +3/s</span>
+        </div>
+        <div class="hp-track shield-hud-track">
+          <div id="hud-shield-fill" class="shield-hud-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
       <div class="hp-wrap">
         <div class="hp-header">
           <span>HULL INTEGRITY</span>
@@ -81,18 +106,49 @@
         <span class="weapon-tag">WEAPON</span>
         <span id="hud-weapon-name" class="weapon-value">PULSE LASER</span>
       </div>
+
+      <!-- Solo Expedition Level / XP & Cargo Bars -->
+      <div id="sp-status-bars" class="sp-status-bars hidden">
+        <div class="sp-bar-group">
+          <div class="sp-bar-head">
+            <span id="sp-lv-text">LV.1 PILOT</span>
+            <span id="sp-xp-text">0 / 80 XP</span>
+          </div>
+          <div class="sp-bar-track"><div id="sp-xp-fill" class="sp-bar-fill xp" style="width: 0%;"></div></div>
+        </div>
+        <div class="sp-bar-group">
+          <div class="sp-bar-head">
+            <span>CARGO HOLD</span>
+            <span id="sp-cargo-text">0 / 24</span>
+          </div>
+          <div class="sp-bar-track"><div id="sp-cargo-fill" class="sp-bar-fill cargo" style="width: 0%;"></div></div>
+        </div>
+      </div>
     </div>
 
     <!-- Top Center: Event & Kill Feed -->
     <div id="event-feed" class="event-feed"></div>
 
-    <!-- Top Right: Leaderboard -->
-    <div class="hud-panel hud-board">
+    <!-- Top Right: Leaderboard (MP) -->
+    <div id="hud-board" class="hud-panel hud-board">
       <div class="board-title">
         <span>SECTOR LEADERS</span>
         <span id="hud-online" class="online-badge">0 SHIPS</span>
       </div>
       <ol id="leaderboard-list" class="board-list"></ol>
+    </div>
+
+    <!-- Top Right: Sector Panel (Solo Expedition) -->
+    <div id="sp-sector-panel" class="hud-panel sp-sector-panel hidden">
+      <div class="sp-sector-head">
+        <span id="sp-sector-name" class="sp-sector-name">JOVIAN COPPER BELT</span>
+        <div id="sp-sector-pips" class="sp-sector-pips"></div>
+      </div>
+      <div id="sp-sector-ores" class="sp-sector-ores"></div>
+      <div class="sp-sector-actions">
+        <button id="btn-sp-inv" class="sp-mini-btn" type="button"><span class="keycap">I</span> INV</button>
+        <button id="btn-sp-menu" class="sp-mini-btn muted" type="button">MENU</button>
+      </div>
     </div>
 
     <!-- Bottom Left: Separated Patch Hull Quick-Heal + Hint -->
@@ -115,6 +171,7 @@
 
     <!-- Bottom Center: Space-Tech Weapon Hotbar + Separated Upgrade Square -->
     <div id="weapon-hotbar-wrap" class="hotbar-wrap">
+      <button id="context-action-pill" class="context-action-pill hidden" type="button">[F] DOCK AT ISS BASE</button>
       <div id="hotbar-label" class="hotbar-label">PULSE LASER</div>
       <div class="hotbar-row">
         <div id="weapon-hotbar" class="weapon-hotbar"></div>
@@ -138,7 +195,7 @@
 
       <button id="btn-shop-toggle" class="btn-shop-toggle" type="button">
         <span class="keycap">B</span>
-        <span>ARMORY</span>
+        <span id="btn-shop-label">ARMORY</span>
         <span id="shop-dot" class="shop-dot hidden"></span>
       </button>
       <div class="radar-frame">
@@ -194,6 +251,45 @@
     <div id="weapon-list" class="weapon-list"></div>
   </aside>
 
+  <!-- SOLO INVENTORY DRAWER (KEY I / TAB) -->
+  <aside id="inventory-drawer" class="inventory-drawer hidden">
+    <div class="shop-header">
+      <div>
+        <div class="shop-title">CARGO INVENTORY</div>
+        <div id="inv-sub" class="shop-sub">0 / 24 UNITS &bull; EST. $0</div>
+      </div>
+      <button id="btn-inv-close" class="btn-icon" type="button">&times;</button>
+    </div>
+    <div class="sp-bar-track inv-bar"><div id="inv-cargo-fill" class="sp-bar-fill cargo" style="width: 0%;"></div></div>
+    <div class="shop-section-title">COLLECTED MATERIALS</div>
+    <div id="inv-list" class="inv-list"></div>
+    <div class="shop-section-title">PILOT &amp; SHIP SPECS</div>
+    <div id="inv-stats" class="inv-stats"></div>
+  </aside>
+
+  <!-- SOLO ISS BASE TERMINAL MODAL -->
+  <div id="base-modal" class="base-modal-wrap hidden">
+    <div class="base-modal">
+      <div class="base-header">
+        <div>
+          <div class="base-tag">ISS ORBITAL STATION // SAFE ZONE</div>
+          <div class="base-title">COMMAND &amp; TRADE TERMINAL</div>
+        </div>
+        <div class="base-header-right">
+          <div class="base-credits">$<span id="base-money">0</span></div>
+          <button id="btn-base-close" class="btn-icon" type="button">&times;</button>
+        </div>
+      </div>
+      <div class="base-tabs">
+        <button class="base-tab active" data-tab="market" type="button">MARKET</button>
+        <button class="base-tab" data-tab="hangar" type="button">HANGAR</button>
+        <button class="base-tab" data-tab="ship" type="button">SHIP &amp; TOOLS</button>
+        <button class="base-tab" data-tab="weapons" type="button">WEAPONS</button>
+      </div>
+      <div id="base-content" class="base-content"></div>
+    </div>
+  </div>
+
   <!-- HOVER SCANNER TOOLTIP -->
   <div id="scanner-tooltip" class="scanner-tooltip hidden">
     <div class="scan-header">
@@ -222,18 +318,19 @@
 
       <div class="death-stats">
         <div class="death-stat">
-          <span>FINAL SCORE</span>
+          <span id="death-stat-1-label">FINAL SCORE</span>
           <strong id="death-score">0</strong>
         </div>
         <div class="death-stat">
-          <span>PILOTS ELIMINATED</span>
+          <span id="death-stat-2-label">PILOTS ELIMINATED</span>
           <strong id="death-kills">0</strong>
         </div>
       </div>
 
       <button id="btn-respawn" class="btn-launch" type="button">
-        <span>[ RELAUNCH ]</span>
+        <span id="btn-respawn-text">[ RELAUNCH ]</span>
       </button>
+      <button id="btn-death-menu" class="btn-secondary hidden" type="button">[ MAIN MENU ]</button>
     </div>
   </div>
 
@@ -252,9 +349,12 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/pixi/pixi.min.js"></script>
   <script src="/shared/config.js"></script>
+  <script src="/js/backdrops.js"></script>
   <script src="/js/sprites.js"></script>
+  <script src="/js/singleplayerWorld.js"></script>
   <script src="/js/renderer.js"></script>
   <script src="/js/controls.js"></script>
+  <script src="/js/mobile-env.js"></script>
   <script src="/js/main.js"></script>
 </body>
 </html>

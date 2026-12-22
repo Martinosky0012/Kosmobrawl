@@ -6,7 +6,7 @@
     return c;
   }
 
-  function textureFromPixelGrid(grid, palette, scale = 1) {
+  function canvasFromPixelGrid(grid, palette, scale = 1) {
     const h = grid.length;
     const w = grid[0].length;
     const canvas = makeCanvas(w * scale, h * scale);
@@ -22,7 +22,11 @@
         ctx.fillRect(x * scale, y * scale, scale, scale);
       }
     }
+    return canvas;
+  }
 
+  function textureFromPixelGrid(grid, palette, scale = 1) {
+    const canvas = canvasFromPixelGrid(grid, palette, scale);
     const tex = PIXI.Texture.from(canvas);
     if (tex.source) tex.source.scaleMode = 'nearest';
     return tex;
@@ -175,7 +179,7 @@
     return tex;
   }
 
-  // Ship facing RIGHT (+X)
+  // Ship facing RIGHT (+X) — starter Scout
   const SHIP_GRID = [
     '....AA............',
     '...ACCA...........',
@@ -195,6 +199,83 @@
     '...ACCA...........',
     '....AA............'
   ];
+
+  // Distinct Solo ship class pixel grids (facing RIGHT +X)
+  const SHIP_CLASS_GRIDS = {
+    scout: SHIP_GRID,
+    interceptor: [
+      '..AA................',
+      '.ABHA...............',
+      '..AHHAA.............',
+      '...ABHHAA...........',
+      '..EEHGGHHAAA........',
+      '.EEHHHGGGGGHHAAA....',
+      '..AABHGGGGCCGGHHAAA.',
+      '.BBHHGGGGCCCCGGHHGHA',
+      '.BBHHGGGGCCCCGGHHGHA',
+      '..AABHGGGGCCGGHHAAA.',
+      '.EEHHHGGGGGHHAAA....',
+      '..EEHGGHHAAA........',
+      '...ABHHAA...........',
+      '..AHHAA.............',
+      '.ABHA...............',
+      '..AA................'
+    ],
+    vanguard: [
+      '..AAAAAA.....AAA....',
+      '.ABHHHHA...AACCA....',
+      '.ABHHHHHA.AHHGGA....',
+      '..ABBBHHAAHHGGHAA...',
+      '.EEHHGGGGGGGGGGHHA..',
+      '.EEHHGGGGGGCCCGGHHA.',
+      'AABBHGGGGGGCCCCGGHHA',
+      'ABBBHGGGGGGCCCCCGGHA',
+      'AABBHGGGGGGCCCCGGHHA',
+      '.EEHHGGGGGGCCCGGHHA.',
+      '.EEHHGGGGGGGGGGHHA..',
+      '..ABBBHHAAHHGGHAA...',
+      '.ABHHHHHA.AHHGGA....',
+      '.ABHHHHA...AACCA....',
+      '..AAAAAA.....AAA....'
+    ],
+    titan_cruiser: [
+      '.....AAAAAA.........',
+      '...AACCCCCCA........',
+      '..AHHGGGGGHHAA......',
+      '.ABBHGGGGGGGHHAAA...',
+      '.ABBHHGGGGGGGGGHHA..',
+      'EEBBHHGGGGGCCCCGGHAA',
+      'EEBHHHGGGGCCCCCCGHHA',
+      'AABHHHGGGGCCCCCCCGHA',
+      'AABHHHGGGGCCCCCCCGHA',
+      'EEBHHHGGGGCCCCCCGHHA',
+      'EEBBHHGGGGGCCCCGGHAA',
+      '.ABBHHGGGGGGGGGHHA..',
+      '.ABBHGGGGGGGHHAAA...',
+      '..AHHGGGGGHHAA......',
+      '...AACCCCCCA........',
+      '.....AAAAAA.........'
+    ],
+    singularity: [
+      '..AA......AAAAAA......',
+      '.ACCA...AACCCCCCA.....',
+      '.AHHHA.AHHGGGGGHHAA...',
+      '..ABHHAABBHGGGGGGHHA..',
+      '..AABHHBBHHGGCCGGGHHAA',
+      '.EEBBHHGGGGBCCCCBGGHHA',
+      'EEBHHGGGGGCCCCCCCGGBHA',
+      'EEBHHGGGGGCCWWWWCCGGHA',
+      'AABHHGGGGGCCWWWWCCGGHA',
+      'EEBHHGGGGGCCWWWWCCGGHA',
+      'EEBHHGGGGGCCCCCCCGGBHA',
+      '.EEBBHHGGGGBCCCCBGGHHA',
+      '..AABHHBBHHGGCCGGGHHAA',
+      '..ABHHAABBHGGGGGGHHA..',
+      '.AHHHA.AHHGGGGGHHAA...',
+      '.ACCA...AACCCCCCA.....',
+      '..AA......AAAAAA......'
+    ]
+  };
 
   // Three crisp pixel-art crystal shapes
   const MINERAL_GRIDS = [
@@ -328,6 +409,253 @@
     '...D...'
   ];
 
+  // ISS-style Space Station (top-down pixel art with solar wings & central docking ring)
+  function createStationTexture() {
+    const w = 160;
+    const h = 112;
+    const canvas = makeCanvas(w, h);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    const px = (x, y, rw, rh, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, rw, rh);
+    };
+
+    // Main horizontal backbone truss
+    px(18, 52, 124, 8, '#3d4c66');
+    px(18, 54, 124, 4, '#7d92b3');
+    for (let x = 22; x < 138; x += 10) {
+      px(x, 51, 2, 10, '#b9cceb');
+    }
+
+    // Twin solar array wing pairs (top & bottom, left & right)
+    const wingXs = [22, 46, 98, 122];
+    for (const wx of wingXs) {
+      // Top wing
+      px(wx, 10, 16, 40, '#182438');
+      px(wx + 1, 11, 14, 38, '#1d568f');
+      for (let gy = 14; gy < 48; gy += 6) {
+        px(wx + 1, gy, 14, 2, '#3a8ad1');
+      }
+      px(wx + 7, 11, 2, 38, '#d9a441');
+      px(wx + 6, 48, 4, 4, '#6d7e99');
+
+      // Bottom wing
+      px(wx, 62, 16, 40, '#182438');
+      px(wx + 1, 63, 14, 38, '#1d568f');
+      for (let gy = 66; gy < 100; gy += 6) {
+        px(wx + 1, gy, 14, 2, '#3a8ad1');
+      }
+      px(wx + 7, 63, 2, 38, '#d9a441');
+      px(wx + 6, 60, 4, 4, '#6d7e99');
+    }
+
+    // Radiator fins near center
+    px(66, 26, 6, 24, '#cbd6e6');
+    px(88, 26, 6, 24, '#cbd6e6');
+    px(66, 62, 6, 24, '#cbd6e6');
+    px(88, 62, 6, 24, '#cbd6e6');
+
+    // Vertical pressurized habitat spine
+    px(70, 32, 20, 48, '#283447');
+    px(72, 34, 16, 44, '#aebdd4');
+    px(74, 34, 4, 44, '#e3ecfa');
+    px(70, 42, 20, 3, '#4c5d78');
+    px(70, 67, 20, 3, '#4c5d78');
+
+    // Central docking hub octagon
+    px(62, 42, 36, 28, '#1b2436');
+    px(64, 44, 32, 24, '#92a5c4');
+    px(66, 46, 28, 20, '#d8e3f5');
+    px(70, 48, 20, 16, '#23324a');
+    // Glowing cyan airlock core
+    px(74, 50, 12, 12, '#3de6ff');
+    px(77, 53, 6, 6, '#e8ffff');
+
+    // Blinking nav beacons
+    px(20, 54, 4, 4, '#ff5268');
+    px(136, 54, 4, 4, '#3de68c');
+    px(78, 30, 4, 4, '#ffd23f');
+    px(78, 78, 4, 4, '#ffd23f');
+
+    const tex = PIXI.Texture.from(canvas);
+    if (tex.source) tex.source.scaleMode = 'nearest';
+    return tex;
+  }
+
+  function createPortalSwirlTexture(size = 128) {
+    const canvas = makeCanvas(size, size);
+    const ctx = canvas.getContext('2d');
+    const c = size / 2;
+    const r = size / 2 - 4;
+
+    const grad = ctx.createRadialGradient(c, c, 4, c, c, r);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.28, 'rgba(205,245,255,0.72)');
+    grad.addColorStop(0.62, 'rgba(180,220,255,0.34)');
+    grad.addColorStop(1, 'rgba(120,180,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const start = (i * Math.PI) / 2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(c, c, r * 0.72, start, start + 0.95);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(c, c, r * 0.44, start + 0.5, start + 1.45);
+      ctx.stroke();
+    }
+
+    const tex = PIXI.Texture.from(canvas);
+    if (tex.source) {
+      tex.source.scaleMode = 'linear';
+      if (tex.source.style && tex.source.style.update) tex.source.style.update();
+    }
+    return tex;
+  }
+
+  // Non-spaceship alien / construct enemy pixel grids (distinct from player ships)
+  const ENEMY_GRIDS = {
+    harvester_beetle: [
+      '....AA....AA....',
+      '...ABBA..ABBA...',
+      '..ABCCBAABCCBA..',
+      '.A.ABBBBBBBBA.A.',
+      'A..ABBDHHDDBBA..',
+      '...ABBHGGHBBBA..',
+      '..AABBBBBBBBAA..',
+      '.A.ABBBBBBBBA.A.',
+      '...ABBDHHDDBBA..',
+      '..AABBBCCBBBAA..',
+      '...ABBA..ABBA...',
+      '....AA....AA....'
+    ],
+    patrol_orb: [
+      '.....AAAAAA.....',
+      '...AABBBBBAAA...',
+      '..ABBBCCCCBBBA..',
+      '.ABBCCGGGGCCBBA.',
+      '.ABBCGWEEWGCBBA.',
+      'AABBCGEEEEGCBBAA',
+      'AABBCGEEEEGCBBAA',
+      '.ABBCGWEEWGCBBA.',
+      '.ABBCCGGGGCCBBA.',
+      '..ABBBCCCCBBBA..',
+      '...AABBBBBAAA...',
+      '.....AAAAAA.....'
+    ],
+    circuit_mite: [
+      'A..A..AAAA..A..A',
+      '.AA.AABBBBAA.AA.',
+      '..AABBCGGCBBA...',
+      '..ABBCGGGGCBBA..',
+      'AAABBGWWWWGBBAAA',
+      '..ABBCGGGGCBBA..',
+      '.AABBCGGGGCBBA..',
+      'A..AABBBBBAA..A.',
+      '....A.AAAA.A....'
+    ],
+    turret_crawler: [
+      '....AAA..AAA....',
+      '..AABBBCCBBBAA..',
+      '.ABBBCCCCCCBBBA.',
+      'AABBCGGGGGGCCBAA',
+      'ABBCGWWEEWWGCBBA',
+      'ABBCGEEEEEEGCBBA',
+      'ABBCGWWEEWWGCBBA',
+      'AABBCGGGGGGCCBAA',
+      '.ABBBCCCCCCBBBA.',
+      '..AABBBCCBBBAA..',
+      '....AAA..AAA....'
+    ],
+    titan_sentinel: [
+      '.......AA.......',
+      '......AGGA......',
+      '.....ACWWCA.....',
+      '..AA.ABGGBA.AA..',
+      '.AGGABBGGBBAGG..',
+      'ACWWBBBBBBBBWWCA',
+      'ABGGBBCWWCBBGGBA',
+      'ACWWBBBBBBBBWWCA',
+      '.AGGABBGGBBAGG..',
+      '..AA.ABGGBA.AA..',
+      '.....ACWWCA.....',
+      '......AGGA......',
+      '.......AA.......'
+    ],
+    void_wraith: [
+      '...A...AA...A...',
+      '..ABA.AGGA.ABA..',
+      '.ABBBAACWWABBA..',
+      'AABBBGGWWGGBBBAA',
+      '.ABBCGWWWWGCBBA.',
+      '..ABBGEEEEGBBA..',
+      '...ABCGWWGCBA...',
+      '..AB.ABGGBA.BA..',
+      '.A...A.AA.A...A.',
+      '.......AA.......'
+    ]
+  };
+
+  const DROP_GRIDS = {
+    rust_scrap: [
+      '..AAA..AAA..',
+      '.ABBBAAABBA.',
+      'ABBHBBBBHBBA',
+      'ABBBBBBBBBBA',
+      '.ABBHHBBBBA.',
+      '..AABBBBAA..',
+      '...AAAAAA...'
+    ],
+    circuit_core: [
+      '.AA.AA.AA.',
+      'AABBBBBAAA',
+      '.ABHWWBHA.',
+      'ABBWGGWBBA',
+      '.ABHWWBHA.',
+      'AABBBBBAAA',
+      '.AA.AA.AA.'
+    ],
+    aegis_alloy: [
+      '....AAAA....',
+      '..AABBBBAA..',
+      '.ABBHHBBBBA.',
+      'ABBWWWWWWBBA',
+      'ABBBBBBBBBBA',
+      '.ABBBBBBBBA.',
+      '..AABBBBAA..',
+      '....AAAA....'
+    ],
+    void_crystal: [
+      '....AAAA....',
+      '...ABWWBA...',
+      '..ABWGGWBA..',
+      '.ABWGWWGWBA.',
+      '..ABWGGWBA..',
+      '...ABWWBA...',
+      '....AAAA....'
+    ],
+    quantum_cell: [
+      '..AAAAAAAA..',
+      '.ABGGGGGGBA.',
+      'ABGGWWWWGGBA',
+      'ABGWWWWWWGBA',
+      'ABGGWWWWGGBA',
+      '.ABGGGGGGBA.',
+      '..AAAAAAAA..'
+    ]
+  };
+
   function shadeHex(hex, factor) {
     const clean = hex.replace('#', '');
     const num = parseInt(clean, 16);
@@ -354,9 +682,40 @@
         }, 1)
       },
       ships: {},
+      shipClasses: {},
+      shipPreviewUrls: {},
       minerals: {},
-      asteroids: []
+      asteroids: [],
+      station: createStationTexture(),
+      portalSwirl: createPortalSwirlTexture(128),
+      enemies: {},
+      drops: {}
     };
+
+    const enemyPalettes = {
+      harvester_beetle: { A: '#1a0f08', B: '#b8682e', C: '#ffad5e', D: '#6b3614', G: '#ffd23f', H: '#fff0a8' },
+      patrol_orb: { A: '#12080d', B: '#5c6b85', C: '#95a7c7', G: '#ff3b5c', E: '#ff96a8', W: '#ffffff' },
+      circuit_mite: { A: '#1c0609', B: '#801c28', C: '#ff3b4e', G: '#ff8a96', W: '#ffe8ec' },
+      turret_crawler: { A: '#190b08', B: '#6e2a1b', C: '#ff6f42', G: '#ffb07d', E: '#ff2f47', W: '#fff2cc' },
+      titan_sentinel: { A: '#071324', B: '#2f6aa8', C: '#5eb8ff', G: '#b8e8ff', W: '#ffffff' },
+      void_wraith: { A: '#0f0419', B: '#641c9c', C: '#b83dff', G: '#d64cff', E: '#5ef2ff', W: '#ffffff' }
+    };
+
+    for (const [id, grid] of Object.entries(ENEMY_GRIDS)) {
+      atlas.enemies[id] = textureFromPixelGrid(grid, enemyPalettes[id], 3);
+    }
+
+    const dropPalettes = {
+      rust_scrap: { A: '#211209', B: '#d99259', H: '#ffcaa0' },
+      circuit_core: { A: '#24070b', B: '#b82534', H: '#ff5268', G: '#ffd23f', W: '#ffffff' },
+      aegis_alloy: { A: '#0d1b2b', B: '#4e91cc', H: '#8fd2ff', W: '#ffffff' },
+      void_crystal: { A: '#1a0629', B: '#9428c7', G: '#df6bff', W: '#ffffff' },
+      quantum_cell: { A: '#071f26', B: '#219ab5', G: '#5ef2ff', W: '#ffffff' }
+    };
+
+    for (const [id, grid] of Object.entries(DROP_GRIDS)) {
+      atlas.drops[id] = textureFromPixelGrid(grid, dropPalettes[id], 2);
+    }
 
     for (const c of CONFIG.SHIP.COLORS) {
       atlas.ships[c.id] = textureFromPixelGrid(SHIP_GRID, {
@@ -367,6 +726,31 @@
         C: '#6ef3ff',
         E: '#ffb84d'
       }, 2);
+    }
+
+    for (const [shipId, grid] of Object.entries(SHIP_CLASS_GRIDS)) {
+      atlas.shipClasses[shipId] = {};
+      atlas.shipPreviewUrls[shipId] = {};
+      for (const c of CONFIG.SHIP.COLORS) {
+        const pal = {
+          A: '#0b0e17',
+          G: '#cfd8e8',
+          H: c.hex,
+          B: shadeHex(c.hex, 0.58),
+          C: shipId === 'singularity' ? '#d64cff' : '#6ef3ff',
+          W: '#ffffff',
+          E: shipId === 'singularity' ? '#5ef2ff' : '#ffb84d'
+        };
+        const canvas = canvasFromPixelGrid(grid, pal, 2);
+        const tex = PIXI.Texture.from(canvas);
+        if (tex.source) tex.source.scaleMode = 'nearest';
+        atlas.shipClasses[shipId][c.id] = tex;
+        try {
+          atlas.shipPreviewUrls[shipId][c.id] = canvas.toDataURL('image/png');
+        } catch (_) {
+          atlas.shipPreviewUrls[shipId][c.id] = '';
+        }
+      }
     }
 
     for (const m of Object.values(CONFIG.MINERALS)) {

@@ -4,6 +4,70 @@ All gameplay, balance, UI, and engine updates are logged here.
 
 ---
 
+## v0.3.2 — Android APK Support & GitHub Auto-Build
+*Date: 2026-12-22*
+
+### Capacitor Android Packaging
+* Configured **Capacitor** (`capacitor.config.json`, `scripts/build-mobile-web.js`, `scripts/patch-android-project.js`) to bundle `public/`, `shared/`, PixiJS, and Socket.IO into a landscape-locked Android APK (`org.kosmobrawl.app`) with cleartext HTTP/WS enabled.
+* Added offline-safe mobile bootstrap (`public/js/mobile-env.js`): the Android app opens directly into **Solo Expedition** (100% offline playable) while adding a **MULTIPLAYER SERVER URL** input on the launch panel when switching to Multiplayer `.io`.
+* Added landscape-phone responsive CSS rules and smart touch-joystick hiding on menus/modals.
+
+### Automated GitHub Actions APK Releases
+* Added `.github/workflows/android-apk.yml` so every push to `master`/`main` builds a fresh signed APK (cached persistent debug keystore so updates install **in-place without wiping Solo saves**) and publishes it to GitHub Releases (`Kosmobrawl-latest.apk`).
+* Added [ANDROID.md](ANDROID.md) with phone installation and **Obtainium** 1-tap auto-update instructions.
+
+---
+
+## v0.3.1 — Portal Arrival, Ship Classes & Auto-Regenerating Shields
+*Date: 2026-12-22*
+
+### Portal Arrival Positioning
+* Warping between sectors now spawns you right next to the **return portal** in the destination sector (offset inward toward the map center with brief arrival invulnerability), while the forward portal to the next sector remains on the opposite side.
+* Asteroids and patrolling enemies spawn strictly away from the arrival portal, and the camera snaps directly to the portal on warp.
+
+### 5 Unlockable Spaceship Classes (ISS Base Hangar)
+* Added a **HANGAR** tab inside the ISS Base Terminal featuring 5 distinct pixel-art hulls (rendered in your chosen Hull Paint color), each boosting **Base Health**, **Speed**, **Base Shield**, and **Shield Regen/s**:
+  1. **MK-I Star Scout** *(Starter)* — `100 HP`, `100%` Speed, `30` Shield (`+3/s`)
+  2. **MK-II Nova Interceptor** (`$650`) — `145 HP`, `114%` Speed, `65` Shield (`+5/s`)
+  3. **MK-III Ares Vanguard** (`$1,900`) — `215 HP`, `122%` Speed, `125` Shield (`+9/s`)
+  4. **MK-IV Hercules Cruiser** (`$4,600`) — `320 HP`, `130%` Speed, `220` Shield (`+15/s`)
+  5. **MK-V Void Dreadnought** (`$10,500`) — `460 HP`, `142%` Speed, `360` Shield (`+24/s`)
+
+### Auto-Regenerating Energy Shield & Regen Upgrade
+* Shields absorb incoming damage before Hull HP, show a glowing cyan aura + stacked bar above Hull HP, and regenerate automatically per second after a `2.2s` hit delay (`3×` faster inside the ISS Base docking bay).
+* Added **Shield Regenerator** (`Lv.0–5`) inside **SHIP & TOOLS** to upgrade regeneration per second (`+flat` and multiplier scaling with your ship's base regen).
+
+---
+
+## v0.3.0 — Single-Player "Solo Expedition" Mode
+*Date: 2026-12-22*
+
+### Mode Selector & Local Auto-Save
+* Added **MULTIPLAYER .IO** / **SOLO EXPEDITION** tab selector on the main menu screen.
+* Solo Expedition runs **100% locally in the browser** with automatic saving via `SaveAdapter` (`localStorage`, structured for future account login/sign-in sync).
+* Death in Solo Expedition respawns you at the current sector's **ISS Base** losing **only unsold cargo** (credits, level, XP, unlocked sectors, and upgrades are preserved).
+
+### 4 Themed Sectors & Giant Slow-Parallax Backdrops
+* Each sector features a `2048×2048` procedural backdrop that pans slowly with camera movement across the `4200×4200` map:
+  1. **Jovian Copper Belt** (Rec. Lv.1) — Copper (`76%`) & **Redstone** (`24%`), **Coppery Jupiter** gas giant & moons.
+  2. **Ares Circuit Expanse** (Rec. Lv.3) — **Redstone** (`76%`) & Titanium (`24%`), Mars planet with glowing red processor circuit traces.
+  3. **Hercules Titanium Reach** (Rec. Lv.6) — Titanium (`76%`) & Diamond (`24%`), Star Walk 2-style **Hercules** constellation with articulation stars on every joint and body-contour lines.
+  4. **Antimatter Rift** (Rec. Lv.9) — Diamond (`74%`) & **Antimatter** (`26%`), shattered purple/cyan spiral galaxy torn by dark-void energy rifts.
+* Multiplayer `.io` mineral pools remain strictly isolated (`Redstone` and `Antimatter` have `weight: 0` in MP).
+
+### Central ISS Space Base, Cargo Hold & Inventory
+* Each sector centers on a pixel-art **ISS Orbital Station** with a safe docking ring (gentle auto-repair, immune to enemy fire & asteroids).
+* Mined ores & alien salvage fill your **Cargo Hold** — press **`I`** or **`Tab`** to inspect items and ship specs.
+* Press **`F`** (or click the action pill / `ISS BASE` button) when docked to open the 3-tab terminal: **MARKET** (sell stacks or all cargo with Extractor bonus), **SHIP & TOOLS** (free instant repair, Reinforce Hull, **Thruster Drive**, **Cargo Hold**, **Ore Magnet**, **Mining Extractor**), and **WEAPONS** (6 weapons including the new **Antimatter Cannon**).
+
+### Non-Spaceship Enemies, Sector Wardens & Warp Portals
+* Added 6 non-spaceship alien/construct archetypes: **Ore Beetle** *(passive)*, **Circuit Mite** *(passive)*, **Patrol Orb** *(hostile)*, **Hex Crawler** *(hostile)*, **Titan Sentinel** *(hostile)*, and **Void Wraith** *(hostile)*.
+* Passive enemies ignore you until damaged; hostile enemies patrol and engage outside the safe zone.
+* Each sector spawns a crowned **Sector Warden** mini-boss that drops bonus ore and rare **Quantum Cells**.
+* Defeating enemies grants **XP** — leveling up boosts Max HP and weapon damage, and readies you for **Warp Portals** (`[F]` to travel between sectors).
+
+---
+
 ## v0.2.0 — `.io` Economy & Progression Balance Pass
 *Date: 2026-12-22*
 

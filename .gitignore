@@ -3,6 +3,8 @@ node_modules/
 *.log
 .DS_Store
 dist/
+dist-apk/
+www/
 android/
 duckdns.local.json
 
