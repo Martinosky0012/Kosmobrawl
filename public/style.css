@@ -12,6 +12,17 @@
   --danger: #ff4757;
   --font-pixel: 'Silkscreen', 'Courier New', monospace;
   --font-ui: 'Chakra Petch', 'Segoe UI', monospace;
+  --active-glow: rgba(94, 242, 255, 0.45);
+  --slot-color: #5ef2ff;
+  --slot-border: #3c527a;
+  --slot-glow-bg: rgba(255, 255, 255, 0.08);
+  --slot-glow-soft: rgba(255, 255, 255, 0.15);
+  --slot-glow-outer: rgba(255, 255, 255, 0.12);
+  --slot-glow-strong: rgba(94, 242, 255, 0.45);
+  --slot-inset-blur: 10px;
+  --slot-outer-blur: 8px;
+  --slot-active-blur: 20px;
+  --icon-glow: 4px;
 }
 
 * {
@@ -745,7 +756,7 @@ html, body {
   position: absolute;
   top: 3px;
   left: 4px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-pixel), monospace;
   font-size: 9px;
   color: #8fa6cc;
   line-height: 1;
@@ -755,7 +766,7 @@ html, body {
   position: absolute;
   top: 3px;
   right: 4px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-pixel), monospace;
   font-size: 8px;
   color: #b7c9e8;
   line-height: 1;
@@ -793,7 +804,7 @@ html, body {
   position: absolute;
   bottom: 3px;
   right: 4px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-pixel), monospace;
   font-size: 9px;
   color: var(--slot-color, #ffd23f);
   text-shadow: 0 1px 3px #000000;
@@ -804,7 +815,7 @@ html, body {
   position: absolute;
   bottom: 3px;
   left: 4px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-pixel), monospace;
   font-size: 7px;
   color: #6b7d9e;
   line-height: 1;
