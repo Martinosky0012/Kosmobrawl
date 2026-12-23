@@ -4,6 +4,109 @@ All gameplay, balance, UI, and engine updates are logged here.
 
 ---
 
+## v0.4.2 — Orbital Quantum Bag, Station-Gated Missions & Cache Busting
+*Date: 2026-12-23*
+
+### Orbital Quantum Bag (Shared Cross-Sector Vault)
+* Added **`QUANTUM_BAG`** (`500` capacity) in `shared/config.js`, persisted locally and in SQLite (`server/db.js`, `version: 4`), and **never lost on ship death**.
+* Added a new **`QUANTUM BAG`** tab inside the ISS Base terminal on every map (`sector_1`..`sector_4`) to store and withdraw minerals & scrap (`+1`, `+5`, `ALL`, `STORE SURPLUS`, `STORE ALL`).
+* Added a read-only **Quantum Bag** preview inside the in-flight **Inventory Drawer (`I`)** so you can inspect your stored stash anywhere in space.
+
+### Strict Station-Gated Mission Flow & Explicit Mineral Deduction
+* Newly entered sectors now keep their first mission locked (`accepted: false`) until you actually fly to that sector's **ISS Base** — killing enemies near the outer portal will **never** count early.
+* Delivering a mission explicitly deducts every required mineral/scrap from Ship Inventory, emits **`DELIVERED -X ORE`** floating combat text & feed summary, and starts the next mission fresh at `0` kills upon reward claim.
+* Added a **`PULL X FROM BAG`** button right inside each mission requirement row so you can grab saved minerals/scrap from your Quantum Bag into Ship Inventory while docked.
+* Added `Cache-Control: no-cache, must-revalidate` headers in `server/index.js` and `?v=0.4.2` asset cache-busting query strings in `public/index.html` so browsers always run the latest mission/bag logic.
+
+---
+
+## v0.4.1 — Station Mission-Giver NPCs & Galactic Credits (₵)
+*Date: 2026-12-23*
+
+### Unique Station Mission-Giver NPCs (Per Sector)
+* Added 4 alternating **Station Mission-Giver NPCs** in `shared/config.js` (`STATION_NPCS`) with custom retro pixel-art `96×96` portraits generated & cached in **`public/js/npcs.js`**:
+  * **Sector 1 (`Jovian Copper Belt`):** **Bruno "Ironjaw" Vargas** — tough salvage broker with cyber-eye, jaw scar, and lit cigar + smoke wisps.
+  * **Sector 2 (`Ares Circuit Expanse`):** **Scarlett Vex** — glamorous crimson-haired syndicate fixer with Redstone choker.
+  * **Sector 3 (`Hercules Titanium Reach`):** **Cmdr. Rex Kowalski** — veteran bounty chief with silver buzzcut, pushed-up visor, and lit cigar.
+  * **Sector 4 (`Antimatter Rift`):** **Nyx Valentine** — alluring void corsair queen with neon-violet & silver hair.
+* Replaced passive auto-completing contracts with **sequential per-station turn-in missions (`missionsByMap` + `missionSeqByMap`)** stored in both local saves and SQLite (`server/db.js` `sanitizeSavePayload` v3): each NPC assigns **one mission at a time** (`MISSION #1 → #2 → #3...`), unlocking the next order immediately after delivery:
+  * Rotating Type 0: Specific enemy-type hunt + scrap delivery.
+  * Rotating Type 1: Dual mineral requisition (primary & rare sector ores).
+  * Rotating Type 2: Combo syndicate bounty (enemy kills + scrap + rare ore) or Sector Warden + Quantum Cell bounty (from mission #3+).
+* Added **`deliverMission()`** (requires docking, verifies kills & cargo, deducts exact required items, pays **~2× market value + kill bounty** scaled by streak up to `+50%` plus XP, emits NPC `thanks` dialogue + hands off the next job), **`rerollMission()`** (swaps to a different mission type on the same number & resets streak), and **`sellSurplusCargo()`** (keeps active mission items protected).
+* Cargo requirements are automatically clamped to fit the player's current Cargo Hold capacity.
+* Moved **MISSIONS** tab right next to **MARKET** with a glowing green ready dot, added **Station NPC Portrait Banner & live dialogue bubble**, live `[✓]`/`[ ]` requirement checklists, ready-mission shortcut banner inside `MARKET`, `MISSION` reservation tags in Inventory, and upgraded the `#sp-contracts-mini` HUD widget.
+
+### Currency Rebrand: Galactic Credits (`₵`)
+* Rebranded in-game money to **Credits** with a bold custom **C-with-vertical-line SVG emblem** (`.credit-emblem`) in hero HUD, Armory, and ISS Base credit headers.
+* Replaced all user-facing `$` currency prefixes across HTML, main HUD/UI, hover scanner, tooltips, error reasons, and PixiJS floating combat/pickup text with **`₵`**.
+* Updated `--font-pixel` (`public/style.css`) and PixiJS `PIXI.TextStyle` (`public/js/renderer.js`) font stacks to include `'Chakra Petch', 'Segoe UI', 'Roboto', monospace` so `₵` renders sharply across desktop and Android.
+* Added `js/npcs.js` to `scripts/build-mobile-web.js` for offline Android APK bundling.
+
+---
+
+## v0.4.0 — Pilot Accounts, SQLite Cloud Saves & Engagement Overhaul
+*Date: 2026-12-23*
+
+### Pilot Sign Up / Log In & SQLite Database
+* Added **`server/db.js`** using built-in `node:sqlite` (`data/kosmobrawl.sqlite`, gitignored, WAL mode, JSON fallback if unavailable) with `users`, `sessions`, and `sp_saves` tables.
+* Passwords hashed with `crypto.scrypt` + per-user salt and `timingSafeEqual`; sessions use SHA-256 hashed 30-day Bearer tokens.
+* Added CORS-enabled REST API (`/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/sp/save`, `/api/sp/leaderboard`) with IP rate limiting and full save sanitization.
+* Added **`public/js/auth.js`** (`CloudSaveAdapter`) + main-menu **Account Strip & Auth Modal**: signing up automatically transfers your existing local Solo save to the cloud; guests still play 100% offline seamlessly.
+
+### Solo Expedition Engagement Overhaul
+* **Live Sector Contracts:** 3 rotating contracts per sector (mine ore, clear patrols, shatter asteroids, ISS supply runs) with escalating **Contract Streak** bonuses (`+10%` per chained completion up to `+50%`).
+* **Overdrive Combo & Lucky Veins:** Chaining pickups, kills, and asteroids builds **STREAK → HOT → FRENZY → OVERDRIVE (`x2.5` XP)** and raises **Lucky Vein** double-ore odds up to `30%`.
+* **Full-Haul Market Bonus:** Selling at **`90%+` cargo capacity** awards a **`+20%` Full-Haul Bonus**.
+* **Dynamic Cosmic Anomalies:** Rotating timed events (**Prismatic Comet**, **Quantum Supply Pod** w/ escorts, **Golden Loot Drone**) with compass chevrons, radar blips, rare ore bursts, and **Quantum Cell** drops.
+* **8 Permanent Pilot Milestones & Perks:** Unlock lasting bonuses (`+8%` Sell, `+20%` Asteroid DMG, `+8%` Weapon DMG, `+25` Max Shield, `+6%` Speed, `+8` Cargo, `+15%` XP, `+4/s` Shield Regen).
+* **MISSIONS Tab & Cloud Pilot Hall of Fame:** New 5th tab in the ISS Base terminal combining Active Contracts, Milestones, and the live SQLite leaderboard.
+
+---
+
+## v0.3.6 — Custom Buyable Spaceship: Orbital Falcon
+*Date: 2026-12-23*
+
+### Custom PNG Ship Loader & Orbital Falcon
+* Remixed and upgraded your custom rocket sprite from `sprites/` into a combat-ready winged spacecraft (`public/assets/ships/orbital_falcon.png`, `144×73`, `11 KB`, leaving the original untouched): stockier spliced fuselage, twin swept armored delta wings with white trim & cyan wingtip pods, glowing cyan cockpit canopy, and triple orange-blue plasma thrusters.
+* Added **Orbital Falcon** (`$1,200`) to the Solo Expedition **ISS Base Hangar** (`190 HP`, `132%` Speed, `110` Shield, `+8/s` Regen), nosecone-aligned muzzle fire (`44px`), elliptical shield aura, and triple-nozzle blue/orange exhaust sparks.
+* Enlarged Hangar ship preview frames (`82×58`) and added a reusable `loadCustomSprites()` loader in `public/js/sprites.js` so any future ship with `spriteUrl` in `shared/config.js` loads automatically on both Web and Android APK.
+
+---
+
+## v0.3.5 — Mobile Compact HUD & Hybrid Twin-Stick Movement Aim
+*Date: 2026-12-22*
+
+### Hybrid Touchscreen Aiming
+* On touchscreen / Android, your **ship nose now automatically points where you fly** with the left joystick — tapping or holding the right **FIRE** pad shoots straight ahead.
+* Dragging the right **FIRE** pad (now with a visible glowing red aim knob) overrides aim in **360° twin-stick mode** so you can still kite and dodge while firing.
+* Fixed joysticks appearing on the Title Screen on first touch and ensured touch mode never falls back to mouse/last-tap coordinates.
+
+### Compact Mobile HUD & Modal Scrolling
+* Shrunk top-left ship telemetry (`142px`), top-right sector panel (`142px`), bottom action pills (`108px`), hotbar slots (`38×38px`), and dual joysticks (`88px` bases) on phones/landscape screens to maximize open space gameplay visibility.
+* Hid redundant mobile clutter (weapon readout, ore chips, keyboard `.keycap` badges, repair/shield subtitles, music volume slider on narrow screens, and static hotbar label until tapped).
+* Enabled smooth finger scrolling (`touch-action: pan-y`) inside the ISS Base modal, Inventory, Armory, and Title overlay.
+
+---
+
+## v0.3.4 — Custom Map Music Playlist & Combat/UI SFX
+*Date: 2026-12-22*
+
+### Random Per-Map Soundtrack (`music/`)
+* Served and auto-discovered all custom tracks from `music/` (`GET /api/music-tracks` + `/music/*` on server, and bundled into `www/music/` for offline Android APK playback):
+  * `Orbiting Quietly`
+  * `Orion’s Quiet Wake`
+  * `Weightless Meridian`
+* Entering **Multiplayer**, launching **Solo Expedition**, or **warping to a new Sector** smoothly crossfades into a **random track** (avoiding repeating the current song).
+* Upgraded top audio bar with **♪ MUSIC / MUTE** (`M`), live **volume slider + `%`**, and current track name tooltip; gently softens volume when docked at the ISS Base.
+
+### Projectile, Combat & Button Click SFX
+* Added **`public/js/sfx.js`** (`KosmoSfx`) — crisp Web Audio API sound effects (zero extra files) with an **FX ON / FX OFF** toggle:
+  * Distinct firing sounds for **Pulse Laser**, **Twin Blasters**, **Scatter Cannon**, **Hyper Railgun**, **Uranium Plasma**, **Antimatter Cannon**, and enemy bolts (distance-attenuated from camera).
+  * Impacts, shield hits/breaks, explosions, mineral pickups, cash-out/upgrade chimes, level-up fanfare, warp whoosh, and futuristic UI button clicks.
+
+---
+
 ## v0.3.3 — Original Pixel-Zen Soundtrack ("Starlight Zen")
 *Date: 2026-12-22*
 

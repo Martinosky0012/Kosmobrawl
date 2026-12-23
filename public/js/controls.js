@@ -1,6 +1,6 @@
 (function () {
   class KosmoControls {
-    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull, onToggleInventory, onInteract, onToggleMusic) {
+    constructor(onToggleShop, onKeyE, onActivateShield, onSelectWeaponSlot, onCycleWeapon, onPatchHull, onToggleInventory, onInteract, onToggleMusic, onTouchActivated) {
       if (onToggleShop && typeof onToggleShop === 'object') {
         const opts = onToggleShop;
         this.onToggleShop = opts.onToggleShop;
@@ -12,6 +12,7 @@
         this.onToggleInventory = opts.onToggleInventory;
         this.onInteract = opts.onInteract;
         this.onToggleMusic = opts.onToggleMusic;
+        this.onTouchActivated = opts.onTouchActivated;
       } else {
         this.onToggleShop = onToggleShop;
         this.onKeyE = onKeyE;
@@ -22,6 +23,7 @@
         this.onToggleInventory = onToggleInventory;
         this.onInteract = onInteract;
         this.onToggleMusic = onToggleMusic;
+        this.onTouchActivated = onTouchActivated;
       }
       this.keys = new Set();
       this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false };
@@ -31,7 +33,8 @@
         fireId: null,
         ax: 0,
         ay: 0,
-        aimAngle: 0,
+        aimAngle: -Math.PI / 2,
+        aiming: false,
         firing: false
       };
       this.bindEvents();
@@ -89,7 +92,7 @@
 
       window.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
-        if (e.target.closest('button, input, .music-widget, .shop-drawer, .base-modal, .inventory-drawer, .context-action-pill, .sp-sector-panel, .launch-panel, .death-panel')) return;
+        if (e.target.closest('button, input, form, .music-widget, .shop-drawer, .base-modal, .auth-modal-wrap, .account-strip, .inventory-drawer, .context-action-pill, .sp-sector-panel, .launch-panel, .death-panel')) return;
         this.mouse.down = true;
       });
 
@@ -97,12 +100,14 @@
         this.mouse.down = false;
       });
 
-      // Enable touch joysticks automatically on touch devices (Android / mobile web)
+      // Enable touch mode automatically on touch devices (main.js controls visibility per screen)
       window.addEventListener('touchstart', () => {
         if (!this.touch.active) {
           this.touch.active = true;
-          const el = document.getElementById('touch-controls');
-          if (el) el.classList.remove('hidden');
+          document.body.classList.add('touch-device');
+          if (typeof this.onTouchActivated === 'function') {
+            this.onTouchActivated();
+          }
         }
       }, { once: true, passive: true });
 
@@ -110,6 +115,8 @@
       const fireZone = document.getElementById('touch-fire-zone');
       const joyBase = document.getElementById('joy-base');
       const joyKnob = document.getElementById('joy-knob');
+      const fireBase = document.getElementById('fire-base') || fireZone;
+      const fireKnob = document.getElementById('fire-knob');
 
       if (moveZone && joyBase && joyKnob) {
         const updateMove = (t) => {
@@ -126,6 +133,10 @@
           const ny = dist > 4 ? (Math.sin(ang) * clamped) / maxR : 0;
           this.touch.ax = nx;
           this.touch.ay = ny;
+          // Naturally point ship nose where you fly unless actively overriding with the right aim stick
+          if (!this.touch.aiming && Math.hypot(nx, ny) > 0.14) {
+            this.touch.aimAngle = Math.atan2(ny, nx);
+          }
           joyKnob.style.transform = `translate(calc(-50% + ${nx * maxR}px), calc(-50% + ${ny * maxR}px))`;
         };
 
@@ -157,15 +168,28 @@
         moveZone.addEventListener('touchcancel', resetMove);
       }
 
-      if (fireZone) {
+      if (fireZone && fireBase) {
         const updateFire = (t) => {
-          const rect = fireZone.getBoundingClientRect();
+          const rect = fireBase.getBoundingClientRect();
           const cx = rect.left + rect.width / 2;
           const cy = rect.top + rect.height / 2;
+          const maxR = rect.width * 0.42;
           const dx = t.clientX - cx;
           const dy = t.clientY - cy;
-          if (Math.hypot(dx, dy) > 8) {
-            this.touch.aimAngle = Math.atan2(dy, dx);
+          const dist = Math.hypot(dx, dy);
+          const clamped = Math.min(dist, maxR);
+          const ang = Math.atan2(dy, dx);
+          const nx = dist > 4 ? (Math.cos(ang) * clamped) / maxR : 0;
+          const ny = dist > 4 ? (Math.sin(ang) * clamped) / maxR : 0;
+          if (fireKnob) {
+            fireKnob.style.transform = `translate(calc(-50% + ${nx * maxR}px), calc(-50% + ${ny * maxR}px))`;
+          }
+          // Dragging overrides aim in 360°; tapping/holding center fires straight ahead where nose points
+          if (dist > 10) {
+            this.touch.aiming = true;
+            this.touch.aimAngle = ang;
+          } else {
+            this.touch.aiming = false;
           }
           this.touch.firing = true;
         };
@@ -189,6 +213,11 @@
             if (t.identifier === this.touch.fireId) {
               this.touch.fireId = null;
               this.touch.firing = false;
+              this.touch.aiming = false;
+              if (fireKnob) fireKnob.style.transform = 'translate(-50%, -50%)';
+              if (Math.hypot(this.touch.ax, this.touch.ay) > 0.14) {
+                this.touch.aimAngle = Math.atan2(this.touch.ay, this.touch.ax);
+              }
             }
           }
         };
@@ -212,7 +241,7 @@
       }
 
       let angle = this.touch.aimAngle;
-      if (!this.touch.active || this.touch.fireId === null) {
+      if (!this.touch.active) {
         if (selfPos && renderer) {
           const worldMouse = renderer.screenToWorld(this.mouse.x, this.mouse.y);
           angle = Math.atan2(worldMouse.y - selfPos.y, worldMouse.x - selfPos.x);

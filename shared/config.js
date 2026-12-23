@@ -297,6 +297,9 @@
         healPerSec: 8,
         repairCostFlat: 0
       },
+      QUANTUM_BAG: {
+        capacity: 500
+      },
       PORTAL: {
         radius: 64,
         interactRadius: 125
@@ -334,6 +337,21 @@
           baseShieldRegen: 5,
           scale: 1.24,
           desc: 'Swept-wing dart built for rapid ore runs and fast flanking.'
+        },
+        falcon: {
+          id: 'falcon',
+          name: 'Orbital Falcon',
+          price: 1200,
+          baseHp: 190,
+          speedMult: 1.32,
+          baseShield: 110,
+          baseShieldRegen: 8,
+          scale: 0.62,
+          shieldRadius: 40,
+          muzzleOffset: 44,
+          exhaustOffset: 44,
+          spriteUrl: '/assets/ships/orbital_falcon.png',
+          desc: 'Upgraded heavy orbital booster with swept combat wings, cyan canopy, and triple plasma thrusters.'
         },
         vanguard: {
           id: 'vanguard',
@@ -601,6 +619,44 @@
           colorInt: 0xdf6bff
         }
       },
+      STATION_NPCS: {
+        sector_1: {
+          id: 'bruno',
+          archetype: 'tough_cigar_1',
+          name: 'Bruno "Ironjaw" Vargas',
+          role: 'JOVIAN SALVAGE BROKER',
+          accent: '#e07a3d',
+          greeting: 'You got the iron? Bring me dead drones and raw copper — I pay in hard Credits.',
+          thanks: 'Clean haul, rookie. Don’t spend it all on bad thrusters.'
+        },
+        sector_2: {
+          id: 'scarlett',
+          archetype: 'glam_woman_1',
+          name: 'Scarlett Vex',
+          role: 'SYNDICATE FIXER',
+          accent: '#ff3b4e',
+          greeting: 'Smart pilots run my Redstone orders, darling. Deliver the goods and watch those Credits roll in.',
+          thanks: 'Impressive work, ace. I knew I liked your style.'
+        },
+        sector_3: {
+          id: 'rex',
+          archetype: 'tough_cigar_2',
+          name: 'Cmdr. Rex Kowalski',
+          role: 'VETERAN BOUNTY CHIEF',
+          accent: '#5eb8ff',
+          greeting: 'Sector 3 chews up rookies. Clear those constructs, haul back their alloy, and earn your stripes.',
+          thanks: 'Now that’s how a pro flies. Here’s your cut.'
+        },
+        sector_4: {
+          id: 'nyx',
+          archetype: 'glam_woman_2',
+          name: 'Nyx Valentine',
+          role: 'VOID CORSAIR QUEEN',
+          accent: '#d64cff',
+          greeting: 'Welcome to the edge of the Rift, handsome. Bring me antimatter and Void Wraith cores — I pay top Credits.',
+          thanks: 'Dangerous and punctual. My favorite combination.'
+        }
+      },
       MAPS: [
         {
           id: 'sector_1',
@@ -703,7 +759,134 @@
             { id: 'to_sector_3', targetMapId: 'sector_3', x: 580, y: 3620, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff }
           ]
         }
-      ]
+      ],
+      COMBO: {
+        windowSec: 9.0,
+        baseLuckyChance: 0.08,
+        maxLuckyChance: 0.30,
+        fullHaulThreshold: 0.90,
+        fullHaulBonusPct: 0.20,
+        tiers: [
+          { hits: 0, mult: 1.0, label: '' },
+          { hits: 3, mult: 1.2, label: 'STREAK x1.2' },
+          { hits: 7, mult: 1.5, label: 'HOT x1.5' },
+          { hits: 13, mult: 2.0, label: 'FRENZY x2.0' },
+          { hits: 20, mult: 2.5, label: 'OVERDRIVE x2.5' }
+        ]
+      },
+      ANOMALIES: {
+        firstSpawnDelay: 22,
+        spawnIntervalRange: [48, 68],
+        types: {
+          prismatic_comet: {
+            id: 'prismatic_comet',
+            name: 'Prismatic Comet',
+            badge: 'ANOMALY',
+            baseHp: 170,
+            speed: 58,
+            radius: 30,
+            lifetimeSec: 50,
+            color: '#5ef2ff',
+            colorInt: 0x5ef2ff
+          },
+          supply_cache: {
+            id: 'supply_cache',
+            name: 'Quantum Supply Pod',
+            badge: 'CACHE',
+            baseHp: 140,
+            speed: 12,
+            radius: 26,
+            lifetimeSec: 60,
+            color: '#ffd23f',
+            colorInt: 0xffd23f
+          },
+          loot_raider: {
+            id: 'loot_raider',
+            name: 'Golden Loot Drone',
+            badge: 'RAIDER',
+            baseHp: 150,
+            speed: 118,
+            radius: 24,
+            lifetimeSec: 48,
+            color: '#ffbd2e',
+            colorInt: 0xffbd2e
+          }
+        }
+      },
+      MILESTONES: {
+        first_haul: {
+          id: 'first_haul',
+          name: 'First Freighter',
+          desc: 'Sell 25 cargo items at the ISS Base',
+          stat: 'itemsSold',
+          target: 25,
+          perkText: '+8% Sell Value',
+          bonus: { sellPct: 0.08 }
+        },
+        rockbreaker: {
+          id: 'rockbreaker',
+          name: 'Rockbreaker',
+          desc: 'Shatter 12 asteroids',
+          stat: 'asteroidsBroken',
+          target: 12,
+          perkText: '+20% Asteroid DMG',
+          bonus: { asteroidDmgPct: 0.20 }
+        },
+        exterminator: {
+          id: 'exterminator',
+          name: 'Exterminator',
+          desc: 'Eliminate 20 alien constructs',
+          stat: 'kills',
+          target: 20,
+          perkText: '+8% Weapon DMG',
+          bonus: { dmgPct: 0.08 }
+        },
+        warden_slayer: {
+          id: 'warden_slayer',
+          name: 'Warden Slayer',
+          desc: 'Defeat 2 Sector Wardens',
+          stat: 'wardensKilled',
+          target: 2,
+          perkText: '+25 Max Shield',
+          bonus: { flatShield: 25 }
+        },
+        anomaly_hunter: {
+          id: 'anomaly_hunter',
+          name: 'Anomaly Hunter',
+          desc: 'Clear 2 Cosmic Anomalies',
+          stat: 'anomaliesCleared',
+          target: 2,
+          perkText: '+6% Ship Speed',
+          bonus: { speedPct: 0.06 }
+        },
+        high_roller: {
+          id: 'high_roller',
+          name: 'High Roller',
+          desc: 'Sell 3 Full-Cargo Hauls (90%+)',
+          stat: 'fullHauls',
+          target: 3,
+          perkText: '+8 Cargo Capacity',
+          bonus: { flatCargo: 8 }
+        },
+        contract_ace: {
+          id: 'contract_ace',
+          name: 'Contract Ace',
+          desc: 'Complete 6 ISS Contracts',
+          stat: 'contractsCompleted',
+          target: 6,
+          perkText: '+15% XP Gain',
+          bonus: { xpPct: 0.15 }
+        },
+        void_explorer: {
+          id: 'void_explorer',
+          name: 'Void Explorer',
+          desc: 'Unlock Sector 4: Antimatter Rift',
+          stat: 'sectorsUnlocked',
+          target: 4,
+          perkText: '+4/s Shield Regen',
+          bonus: { flatShieldRegen: 4 }
+        }
+      }
     }
   };
 

@@ -13,6 +13,22 @@
     spSaveStrip: document.getElementById('sp-save-strip'),
     spSaveText: document.getElementById('sp-save-text'),
     btnResetSave: document.getElementById('btn-reset-save'),
+    accountDot: document.getElementById('account-dot'),
+    accountText: document.getElementById('account-text'),
+    btnAuthOpen: document.getElementById('btn-auth-open'),
+    btnAuthLogout: document.getElementById('btn-auth-logout'),
+    authModal: document.getElementById('auth-modal'),
+    authTabSignup: document.getElementById('auth-tab-signup'),
+    authTabLogin: document.getElementById('auth-tab-login'),
+    authForm: document.getElementById('auth-form'),
+    authServerRow: document.getElementById('auth-server-row'),
+    authServerInput: document.getElementById('auth-server-input'),
+    authUsername: document.getElementById('auth-username'),
+    authPassword: document.getElementById('auth-password'),
+    authHint: document.getElementById('auth-hint'),
+    authMsg: document.getElementById('auth-msg'),
+    btnAuthClose: document.getElementById('btn-auth-close'),
+    btnAuthSubmitText: document.getElementById('btn-auth-submit-text'),
     serverUrlRow: document.getElementById('server-url-row'),
     serverUrlInput: document.getElementById('server-url-input'),
     controlsStrip: document.getElementById('controls-strip'),
@@ -51,6 +67,11 @@
     spSectorOres: document.getElementById('sp-sector-ores'),
     btnSpInv: document.getElementById('btn-sp-inv'),
     btnSpMenu: document.getElementById('btn-sp-menu'),
+    spComboPill: document.getElementById('sp-combo-pill'),
+    spComboLabel: document.getElementById('sp-combo-label'),
+    spComboCount: document.getElementById('sp-combo-count'),
+    spComboFill: document.getElementById('sp-combo-fill'),
+    spContractsMini: document.getElementById('sp-contracts-mini'),
     contextActionPill: document.getElementById('context-action-pill'),
 
     btnShield: document.getElementById('btn-shield'),
@@ -87,10 +108,13 @@
     invSub: document.getElementById('inv-sub'),
     invCargoFill: document.getElementById('inv-cargo-fill'),
     invList: document.getElementById('inv-list'),
+    invQuantumTitle: document.getElementById('inv-quantum-title'),
+    invQuantumList: document.getElementById('inv-quantum-list'),
     invStats: document.getElementById('inv-stats'),
 
     baseModal: document.getElementById('base-modal'),
     baseMoney: document.getElementById('base-money'),
+    missionsTabDot: document.getElementById('missions-tab-dot'),
     btnBaseClose: document.getElementById('btn-base-close'),
     baseContent: document.getElementById('base-content'),
 
@@ -114,21 +138,35 @@
 
     btnMusicToggle: document.getElementById('btn-music-toggle'),
     musicVolume: document.getElementById('music-volume'),
+    musicVolPct: document.getElementById('music-vol-pct'),
+    btnSfxToggle: document.getElementById('btn-sfx-toggle'),
 
     minimap: document.getElementById('minimap')
   };
 
   const minimapCtx = ui.minimap.getContext('2d');
 
-  // Original Pixel-Zen Web Audio soundtrack ("Starlight Zen")
+  // Custom per-map music playlist (music/*.mp3) + Web Audio combat/UI SFX
   const music = window.KosmoMusic ? new window.KosmoMusic() : null;
+  const sfx = window.KosmoSfx ? new window.KosmoSfx() : null;
 
   function renderMusicUi() {
-    if (!music || !ui.btnMusicToggle || !ui.musicVolume) return;
-    const st = music.getState();
-    ui.btnMusicToggle.textContent = st.muted ? '♪ MUTE' : '♪ ZEN';
-    ui.btnMusicToggle.classList.toggle('muted', st.muted);
-    ui.musicVolume.value = String(Math.round(st.volume * 100));
+    if (music && ui.btnMusicToggle && ui.musicVolume) {
+      const st = music.getState();
+      const pct = Math.round(st.volume * 100);
+      ui.btnMusicToggle.textContent = st.muted ? '♪ MUTE' : '♪ MUSIC';
+      ui.btnMusicToggle.classList.toggle('muted', st.muted);
+      ui.btnMusicToggle.title = st.track
+        ? `Playing: ${st.trackLabel} — click or press [M] to mute`
+        : 'Toggle music [M]';
+      ui.musicVolume.value = String(pct);
+      if (ui.musicVolPct) ui.musicVolPct.textContent = st.muted ? '0%' : `${pct}%`;
+    }
+    if (sfx && ui.btnSfxToggle) {
+      const sst = sfx.getState();
+      ui.btnSfxToggle.textContent = sst.muted ? 'FX OFF' : 'FX ON';
+      ui.btnSfxToggle.classList.toggle('muted', sst.muted);
+    }
   }
 
   function handleToggleMusic() {
@@ -137,25 +175,50 @@
     renderMusicUi();
   }
 
-  if (music) {
+  function handleToggleSfx() {
+    if (!sfx) return;
+    sfx.toggleMute();
     renderMusicUi();
-    if (ui.btnMusicToggle) ui.btnMusicToggle.addEventListener('click', handleToggleMusic);
-    if (ui.musicVolume) {
-      ui.musicVolume.addEventListener('input', (e) => {
-        music.setVolume(Number(e.target.value) / 100);
-        renderMusicUi();
-      });
-    }
-    const unlockOnce = () => {
-      music.unlock();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('keydown', unlockOnce);
-      window.removeEventListener('touchstart', unlockOnce);
-    };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
-    window.addEventListener('keydown', unlockOnce, { passive: true });
-    window.addEventListener('touchstart', unlockOnce, { passive: true });
   }
+
+  if (music) {
+    music.onChange = renderMusicUi;
+    music.playRandomForContext('menu', { fadeMs: 0 });
+  }
+  renderMusicUi();
+
+  if (ui.btnMusicToggle) ui.btnMusicToggle.addEventListener('click', handleToggleMusic);
+  if (ui.btnSfxToggle) ui.btnSfxToggle.addEventListener('click', handleToggleSfx);
+  if (ui.musicVolume) {
+    ui.musicVolume.addEventListener('input', (e) => {
+      if (music) music.setVolume(Number(e.target.value) / 100);
+      renderMusicUi();
+    });
+  }
+
+  const unlockAudioOnce = () => {
+    if (music) music.unlock();
+    if (sfx) sfx.unlock();
+    window.removeEventListener('pointerdown', unlockAudioOnce);
+    window.removeEventListener('keydown', unlockAudioOnce);
+    window.removeEventListener('touchstart', unlockAudioOnce);
+  };
+  window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+  window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+  window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
+
+  // Crisp click SFX on every enabled UI button / tab / swatch
+  document.addEventListener('click', (e) => {
+    if (!sfx) return;
+    const btn = e.target.closest('button, .color-swatch');
+    if (!btn || btn.disabled) return;
+    if (btn.id === 'btn-sfx-toggle' || btn.id === 'btn-music-toggle') return;
+    if (btn.classList.contains('mode-tab') || btn.classList.contains('base-tab') || btn.classList.contains('hotbar-slot')) {
+      sfx.playTab();
+    } else {
+      sfx.playClick();
+    }
+  });
 
   // State
   const isNativeMobile = Boolean(
@@ -167,6 +230,8 @@
   let invOpen = false;
   let baseModalOpen = false;
   let baseTab = 'market';
+  let lastNpcFeedback = { mapId: null, text: '' };
+  const CRED = (window.KosmoNpcs && window.KosmoNpcs.CRED) || '₵';
   let resetSaveArmed = false;
   let resetSaveTimer = null;
 
@@ -263,9 +328,150 @@
     }
   }
 
+  let authMode = 'signup';
+  let cachedLeaderboard = [];
+  const auth = window.KosmoAuth || null;
+  const localSaveAdapter = window.KosmoSingleplayerWorld.SaveAdapter;
+  const activeSaveAdapter = auth ? auth.createSaveAdapter(localSaveAdapter) : localSaveAdapter;
+
+  function getApiBaseUrl() {
+    if (!isNativeMobile) return '';
+    return (
+      (ui.authServerInput && ui.authServerInput.value.trim()) ||
+      (ui.serverUrlInput && ui.serverUrlInput.value.trim()) ||
+      localStorage.getItem('kosmobrawl_server_url') ||
+      window.KOSMOBRAWL_DEFAULT_SERVER_URL ||
+      'http://kosmobrawl.duckdns.org:3000'
+    );
+  }
+
+  function renderAccountStrip() {
+    if (!ui.accountText || !auth) return;
+    if (auth.isLoggedIn()) {
+      const stateLabel = auth.syncState === 'syncing' ? 'SYNCING...' : auth.syncState === 'offline' ? 'OFFLINE QUEUED' : 'CLOUD SYNCED';
+      ui.accountDot.className = `account-dot ${auth.syncState}`;
+      ui.accountText.textContent = `@${auth.user.username.toUpperCase()} • ${stateLabel}`;
+      ui.btnAuthOpen.classList.add('hidden');
+      ui.btnAuthLogout.classList.remove('hidden');
+    } else {
+      ui.accountDot.className = 'account-dot local';
+      ui.accountText.textContent = 'GUEST • LOCAL SAVE';
+      ui.btnAuthOpen.classList.remove('hidden');
+      ui.btnAuthLogout.classList.add('hidden');
+    }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode === 'login' ? 'login' : 'signup';
+    ui.authTabSignup.classList.toggle('active', authMode === 'signup');
+    ui.authTabLogin.classList.toggle('active', authMode === 'login');
+    ui.btnAuthSubmitText.textContent = authMode === 'signup' ? '[ CREATE ACCOUNT ]' : '[ LOG IN ]';
+    ui.authHint.textContent = authMode === 'signup'
+      ? 'Signing up uploads your current local Solo save to your account automatically.'
+      : 'Logging in loads your cloud save from the server onto this device.';
+    ui.authMsg.classList.add('hidden');
+    ui.authPassword.setAttribute('autocomplete', authMode === 'signup' ? 'new-password' : 'current-password');
+  }
+
+  function openAuthModal(force, mode) {
+    if (!ui.authModal) return;
+    const show = typeof force === 'boolean' ? force : ui.authModal.classList.contains('hidden');
+    ui.authModal.classList.toggle('hidden', !show);
+    if (show) {
+      if (mode) setAuthMode(mode);
+      if (ui.authServerRow) ui.authServerRow.classList.toggle('hidden', !isNativeMobile);
+      if (ui.authServerInput && !ui.authServerInput.value) {
+        ui.authServerInput.value = getApiBaseUrl();
+      }
+      setTimeout(() => ui.authUsername.focus(), 40);
+    }
+  }
+
+  function showAuthMsg(text, isError = true) {
+    ui.authMsg.textContent = text;
+    ui.authMsg.className = `auth-msg${isError ? ' error' : ' ok'}`;
+  }
+
+  if (auth) {
+    auth.configure({
+      getBaseUrl: getApiBaseUrl,
+      onChange: () => {
+        renderAccountStrip();
+        refreshSaveStrip();
+      }
+    });
+    renderAccountStrip();
+    auth.restoreSession().then((res) => {
+      if (res && res.ok && res.save) {
+        localSaveAdapter.save(res.save);
+        refreshSaveStrip();
+      }
+    });
+  }
+
+  if (ui.btnAuthOpen) ui.btnAuthOpen.addEventListener('click', () => openAuthModal(true, 'signup'));
+  if (ui.btnAuthClose) ui.btnAuthClose.addEventListener('click', () => openAuthModal(false));
+  if (ui.authTabSignup) ui.authTabSignup.addEventListener('click', () => setAuthMode('signup'));
+  if (ui.authTabLogin) ui.authTabLogin.addEventListener('click', () => setAuthMode('login'));
+  if (ui.btnAuthLogout) {
+    ui.btnAuthLogout.addEventListener('click', async () => {
+      if (!auth) return;
+      await auth.logout();
+      pushFeedMessage('LOGGED OUT — LOCAL SAVE ACTIVE', '');
+      renderAccountStrip();
+      refreshSaveStrip();
+    });
+  }
+  if (ui.authForm) {
+    ui.authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!auth) return;
+      if (isNativeMobile && ui.authServerInput && ui.authServerInput.value.trim()) {
+        localStorage.setItem('kosmobrawl_server_url', ui.authServerInput.value.trim());
+        if (ui.serverUrlInput) ui.serverUrlInput.value = ui.authServerInput.value.trim();
+      }
+      const username = ui.authUsername.value.trim();
+      const password = ui.authPassword.value;
+      ui.btnAuthSubmitText.textContent = authMode === 'signup' ? '[ CREATING... ]' : '[ LOGGING IN... ]';
+      let res;
+      if (authMode === 'signup') {
+        const localGuest = localSaveAdapter.load();
+        res = await auth.signup(username, password, localGuest);
+      } else {
+        res = await auth.login(username, password);
+      }
+      setAuthMode(authMode);
+      if (!res || !res.ok) {
+        showAuthMsg((res && res.error) || 'Request failed', true);
+        return;
+      }
+      if (res.save) {
+        localSaveAdapter.save(res.save);
+      }
+      if (res.user && res.user.username) {
+        ui.pilotName.value = res.user.username;
+        localStorage.setItem('kosmobrawl_name', res.user.username);
+      }
+      ui.authPassword.value = '';
+      showAuthMsg(authMode === 'signup' ? 'Account created & cloud save linked!' : 'Logged in! Cloud save loaded.', false);
+      refreshSaveStrip();
+      setTimeout(() => openAuthModal(false), 650);
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ui.authModal && !ui.authModal.classList.contains('hidden')) {
+      openAuthModal(false);
+    }
+  });
+  window.addEventListener('beforeunload', () => {
+    if (auth && auth.isLoggedIn() && spWorld) {
+      auth.pushSaveNow(spWorld.serializeProgress());
+    }
+  });
+
   function refreshSaveStrip() {
-    const adapter = window.KosmoSingleplayerWorld && window.KosmoSingleplayerWorld.SaveAdapter;
-    const summary = adapter ? adapter.getSummary() : null;
+    const summary = localSaveAdapter ? localSaveAdapter.getSummary() : null;
     if (gameMode !== 'sp') {
       ui.spSaveStrip.classList.add('hidden');
       return;
@@ -273,11 +479,14 @@
     ui.spSaveStrip.classList.remove('hidden');
     if (summary) {
       const mapDef = CONFIG.SINGLEPLAYER.MAPS.find((m) => m.id === summary.mapId) || CONFIG.SINGLEPLAYER.MAPS[0];
-      ui.spSaveText.textContent = `SAVED: LV.${summary.level} • $${summary.money} • ${mapDef.name.toUpperCase()}`;
+      const tag = auth && auth.isLoggedIn() ? 'CLOUD' : 'SAVED';
+      ui.spSaveText.textContent = `${tag}: LV.${summary.level} • ${CRED}${summary.money} • ${mapDef.name.toUpperCase()}`;
       ui.btnResetSave.classList.remove('hidden');
       ui.btnLaunchText.textContent = '[ CONTINUE EXPEDITION ]';
     } else {
-      ui.spSaveText.textContent = 'LOCAL AUTO-SAVE READY (NO SAVE YET)';
+      ui.spSaveText.textContent = auth && auth.isLoggedIn()
+        ? 'CLOUD ACCOUNT READY (NEW RUN)'
+        : 'LOCAL AUTO-SAVE READY (NO SAVE YET)';
       ui.btnResetSave.classList.add('hidden');
       ui.btnLaunchText.textContent = '[ START EXPEDITION ]';
     }
@@ -340,7 +549,8 @@
     resetSaveArmed = false;
     ui.btnResetSave.classList.remove('armed');
     ui.btnResetSave.textContent = 'RESET SAVE';
-    window.KosmoSingleplayerWorld.SaveAdapter.reset();
+    localSaveAdapter.reset();
+    if (auth && auth.isLoggedIn()) auth.resetCloudSave();
     refreshSaveStrip();
   });
 
@@ -380,6 +590,7 @@
       if (gameMode === 'sp') return;
       latestSnapshot = snapshot;
       renderer.handleServerEvents(snapshot.events, selfId);
+      if (sfx) sfx.handleEvents(snapshot.events, selfId, renderer.camera);
       processFeedEvents(snapshot.events);
       updateHud(snapshot);
     });
@@ -493,6 +704,9 @@
       invOpen = false;
       ui.inventoryDrawer.classList.add('hidden');
       if (tabName) baseTab = tabName;
+      for (const b of ui.baseModal.querySelectorAll('.base-tab')) {
+        b.classList.toggle('active', b.dataset.tab === baseTab);
+      }
     }
     ui.baseModal.classList.toggle('hidden', !baseModalOpen);
     if (baseModalOpen) renderBaseModal();
@@ -531,6 +745,7 @@
         renderer.camera.x = spWorld.player.x;
         renderer.camera.y = spWorld.player.y;
         lastHotbarKey = '';
+        if (music) music.playRandomForContext(res.map.id);
         pushFeedMessage(`WARPED TO SECTOR ${res.map.index}: ${res.map.name.toUpperCase()}`, 'good');
       } else if (res.reason) {
         pushFeedMessage(res.reason.toUpperCase(), 'danger');
@@ -660,7 +875,8 @@
     onPatchHull: () => triggerPatchHull(),
     onToggleInventory: (force) => toggleInventory(force),
     onInteract: () => triggerInteract(),
-    onToggleMusic: () => handleToggleMusic()
+    onToggleMusic: () => handleToggleMusic(),
+    onTouchActivated: () => syncTouchControlsVisibility()
   });
 
   function applyModeHudChrome() {
@@ -675,7 +891,10 @@
   }
 
   function returnToMainMenu() {
-    if (spWorld) spWorld.save();
+    if (spWorld) {
+      spWorld.save();
+      if (auth && auth.isLoggedIn()) auth.pushSaveNow(spWorld.serializeProgress());
+    }
     inGame = false;
     shopOpen = false;
     invOpen = false;
@@ -691,7 +910,10 @@
     lastHotbarKey = '';
     lastShopKey = '';
     document.body.classList.remove('in-game');
-    if (music) music.setDocked(false);
+    if (music) {
+      music.setDocked(false);
+      music.playRandomForContext('menu');
+    }
     syncTouchControlsVisibility();
     setTitleMode(gameMode);
   }
@@ -704,7 +926,8 @@
       if (!spWorld || !inGame) {
         spWorld = new window.KosmoSingleplayerWorld.KosmoSingleplayerWorld(CONFIG, {
           name,
-          colorId: selectedColorId
+          colorId: selectedColorId,
+          saveAdapter: activeSaveAdapter
         });
       }
       selfId = spWorld.player.id;
@@ -713,6 +936,7 @@
       lastShopKey = '';
       renderer.clearWorldEntities();
       renderer.setSectorTheme(spWorld.currentMap.bgTheme, spWorld.W, spWorld.H, spWorld.currentMap.accentInt);
+      if (music) music.playRandomForContext(spWorld.currentMap.id);
       applyModeHudChrome();
       ui.titleScreen.classList.add('hidden');
       ui.deathScreen.classList.add('hidden');
@@ -753,7 +977,10 @@
           ui.deathScreen.classList.add('hidden');
           ui.hud.classList.remove('hidden');
           document.body.classList.add('in-game');
-          if (music) music.setDocked(false);
+          if (music) {
+            music.setDocked(false);
+            music.playRandomForContext('mp');
+          }
           toggleShop(false);
           syncTouchControlsVisibility();
         }
@@ -884,7 +1111,7 @@
             ui.deathStat1Label.textContent = 'UNSOLD CARGO LOST';
             ui.deathStat2Label.textContent = 'CREDITS & LEVEL KEPT';
             ui.deathScore.textContent = `${ev.lostCargo || 0} ITEMS`;
-            ui.deathKills.textContent = `$${ev.finalScore} / LV.${ev.level || 1}`;
+            ui.deathKills.textContent = `${CRED}${ev.finalScore} / LV.${ev.level || 1}`;
             ui.btnRespawnText.textContent = '[ RELAUNCH AT ISS BASE ]';
             ui.btnDeathMenu.classList.remove('hidden');
           } else {
@@ -898,17 +1125,32 @@
           ui.deathScreen.classList.remove('hidden');
           syncTouchControlsVisibility();
         } else if (ev.attackerId === selfId) {
-          pushFeedMessage(`ELIMINATED ${ev.victimName} (+$${ev.bounty})`, 'good');
+          pushFeedMessage(`ELIMINATED ${ev.victimName} (+${CRED}${ev.bounty})`, 'good');
         } else {
           pushFeedMessage(`${ev.victimName}: ${ev.cause.toUpperCase()}`, 'danger');
         }
       } else if (ev.type === 'spLevelUp') {
         pushFeedMessage(`LEVEL UP! NOW LV.${ev.level} (+HP & +DMG)`, 'good');
+      } else if (ev.type === 'spMissionReady') {
+        pushFeedMessage(`✓ MISSION READY: ${ev.title} — RETURN TO ${ev.npcName.toUpperCase()}!`, 'good');
+      } else if (ev.type === 'spContractDone') {
+        const taken = Array.isArray(ev.deliveredItems) && ev.deliveredItems.length
+          ? ` (-${ev.deliveredItems.map((d) => `${d.qty} ${d.name}`).join(', ')})`
+          : '';
+        pushFeedMessage(`✓ ${ev.npcName ? ev.npcName.toUpperCase() + ': ' : ''}${ev.title}${taken} → +${CRED}${ev.rewardMoney} / +${ev.rewardXp} XP`, 'good');
+      } else if (ev.type === 'spMilestone') {
+        pushFeedMessage(`★ MILESTONE: ${ev.name.toUpperCase()} (${ev.perkText})`, 'good');
+      } else if (ev.type === 'spFullHaul') {
+        pushFeedMessage(`★ FULL HAUL +20% BONUS! (+${CRED}${ev.bonusAmount})`, 'good');
+      } else if (ev.type === 'spAnomalySpawn') {
+        pushFeedMessage(`★ ANOMALY DETECTED: ${ev.name.toUpperCase()}!`, 'good');
+      } else if (ev.type === 'spAnomalyCleared') {
+        pushFeedMessage(`★ CLEARED ${ev.name.toUpperCase()} (+${CRED}${ev.bonus})`, 'good');
       } else if (ev.type === 'enemyKilled' && ev.isWarden) {
         pushFeedMessage(`DEFEATED ${ev.name}! (+${ev.xp} XP)`, 'good');
       } else if (ev.type === 'asteroidDrain' && ev.playerId === selfId) {
         const msg = ev.drained > 0
-          ? `ASTEROID IMPACT! LOST $${ev.drained} & ${ev.damage} HP`
+          ? `ASTEROID IMPACT! LOST ${CRED}${ev.drained} & ${ev.damage} HP`
           : `ASTEROID IMPACT! -${ev.damage} HP`;
         pushFeedMessage(msg, 'danger');
       }
@@ -1016,14 +1258,14 @@
     const nextDps = !isMax ? CONFIG.getWeaponStats(w.id, lv + 1).dps : stats.dps;
     el.title = isMax
       ? `${w.name} is Max Level (${stats.dps} DPS)`
-      : `Press [E] or click to upgrade ${w.name} to Lv.${lv + 1} (${stats.dps} → ${nextDps} DPS) for $${stats.nextUpgradeCost}`;
+      : `Press [E] or click to upgrade ${w.name} to Lv.${lv + 1} (${stats.dps} → ${nextDps} DPS) for ${CRED}${stats.nextUpgradeCost}`;
 
     el.innerHTML = `
       <span class="up-key">${isMax ? 'MAX' : 'E'}</span>
       <span class="up-next-lv">${isMax ? 'L' + lv : 'L' + (lv + 1)}</span>
       <span class="slot-icon">${getWeaponIconSvg(w)}</span>
       <span class="up-arrows">${THREE_GREEN_ARROWS_SVG}</span>
-      <span class="up-cost">${isMax ? 'MAX' : '$' + stats.nextUpgradeCost}</span>
+      <span class="up-cost">${isMax ? 'MAX' : CRED + stats.nextUpgradeCost}</span>
     `;
   }
 
@@ -1051,13 +1293,13 @@
     } else if (self.money < cost) {
       btn.classList.add('broke');
       btn.disabled = true;
-      ui.hudHealCost.textContent = `$${cost}`;
-      ui.hudHealSub.textContent = `NEED $${cost} TO HEAL +${healAmount} HP`;
+      ui.hudHealCost.textContent = `${CRED}${cost}`;
+      ui.hudHealSub.textContent = `NEED ${CRED}${cost} TO HEAL +${healAmount} HP`;
       ui.hudHealBar.style.width = `${Math.min(100, (self.money / cost) * 100)}%`;
     } else {
       btn.classList.add('ready');
       btn.disabled = false;
-      ui.hudHealCost.textContent = `$${cost}`;
+      ui.hudHealCost.textContent = `${CRED}${cost}`;
       ui.hudHealSub.textContent = `HEAL +${healAmount} HP (${healPct}% MAX)`;
       ui.hudHealBar.style.width = '100%';
     }
@@ -1097,8 +1339,8 @@
       slot.type = 'button';
       slot.className = `hotbar-slot${owned ? ' owned' : ' locked'}${equipped ? ' equipped' : ''}${affordable ? ' affordable' : ''}${isArmed ? ' upgrade-armed' : ''}`;
       slot.title = owned
-        ? `[${idx + 1}] ${w.name} Lv.${lv} (${dps} DPS)${stats.nextUpgradeCost ? ` — Press [${idx + 1}] twice, then [E] to upgrade ($${stats.nextUpgradeCost})` : ' (MAX)'}`
-        : `${w.name} — $${w.price} (${dps} DPS)`;
+        ? `[${idx + 1}] ${w.name} Lv.${lv} (${dps} DPS)${stats.nextUpgradeCost ? ` — Press [${idx + 1}] twice, then [E] to upgrade (${CRED}${stats.nextUpgradeCost})` : ' (MAX)'}`
+        : `${w.name} — ${CRED}${w.price} (${dps} DPS)`;
 
       slot.style.setProperty('--slot-color', w.color);
       slot.style.setProperty('--slot-border', hexToRgba(w.color, 0.35 + strength * 0.55));
@@ -1115,7 +1357,7 @@
         <span class="slot-key">${idx + 1}</span>
         ${owned ? `<span class="slot-lv${isMax ? ' max' : ''}">${isMax ? 'MAX' : 'L' + lv}</span>` : ''}
         <span class="slot-icon">${getWeaponIconSvg(w)}</span>
-        <span class="slot-dps-tag">${owned ? 'DPS' : '$'}</span>
+        <span class="slot-dps-tag">${owned ? 'DPS' : CRED}</span>
         <span class="slot-dps">${owned ? dps : w.price}</span>
       `;
 
@@ -1143,7 +1385,7 @@
       btn.classList.add('locked');
       btn.disabled = true;
       ui.shieldState.textContent = 'LOCKED';
-      ui.shieldSub.textContent = `>20% LEADER WEALTH ($${self.shieldThreshold})`;
+      ui.shieldSub.textContent = `>20% LEADER WEALTH (${CRED}${self.shieldThreshold})`;
       ui.shieldBarFill.style.width = '0%';
     } else if (self.shieldCooldownMs > 0) {
       const secs = (self.shieldCooldownMs / 1000).toFixed(1);
@@ -1151,13 +1393,13 @@
       btn.classList.add('cooldown');
       btn.disabled = true;
       ui.shieldState.textContent = `${secs}s`;
-      ui.shieldSub.textContent = `RECHARGING • WEALTH CAP $${self.shieldThreshold}`;
+      ui.shieldSub.textContent = `RECHARGING • WEALTH CAP ${CRED}${self.shieldThreshold}`;
       ui.shieldBarFill.style.width = `${pct}%`;
     } else {
       btn.classList.add('ready');
       btn.disabled = false;
       ui.shieldState.textContent = 'READY';
-      ui.shieldSub.textContent = `SAFE FARM • WEALTH CAP $${self.shieldThreshold}`;
+      ui.shieldSub.textContent = `SAFE FARM • WEALTH CAP ${CRED}${self.shieldThreshold}`;
       ui.shieldBarFill.style.width = '100%';
     }
   }
@@ -1170,7 +1412,7 @@
     const dmgWait = (self.damageCooldownMs || 0) > 0;
 
     ui.repairName.textContent = repairAmt > 0 ? `PATCH HULL (+${repairAmt} HP / ${healPct}%)` : `PATCH HULL (${healPct}% MAX)`;
-    ui.repairCost.textContent = repairAmt > 0 ? `$${repairCost}` : 'FULL';
+    ui.repairCost.textContent = repairAmt > 0 ? `${CRED}${repairCost}` : 'FULL';
     if (dmgWait) {
       ui.repairSub.textContent = `TOOK DAMAGE — WAIT ${(self.damageCooldownMs / 1000).toFixed(1)}s`;
       ui.repairSub.classList.add('combat-warn');
@@ -1189,7 +1431,7 @@
     ui.hullUpgradeName.textContent = maxedHull
       ? 'HULL REINFORCEMENT (MAX)'
       : `REINFORCE HULL LV.${self.hullLevel + 1} (+${CONFIG.SHIP.HP_UPGRADE_STEP} MAX)`;
-    ui.hullUpgradeCost.textContent = maxedHull ? 'MAX' : `$${hullCost}`;
+    ui.hullUpgradeCost.textContent = maxedHull ? 'MAX' : `${CRED}${hullCost}`;
     ui.btnBuyHull.disabled = maxedHull || self.money < hullCost;
 
     // Tools: Ore Magnet
@@ -1214,7 +1456,7 @@
       ui.btnBuyMagnet.disabled = true;
     } else {
       ui.magnetStats.textContent = `RANGE ${curMag.radius}px → ${nextMag.radius}px`;
-      ui.btnBuyMagnet.textContent = magLv === 0 ? `BUY $${nextMag.price}` : `UPGRADE $${nextMag.price}`;
+      ui.btnBuyMagnet.textContent = magLv === 0 ? `BUY ${CRED}${nextMag.price}` : `UPGRADE ${CRED}${nextMag.price}`;
       ui.btnBuyMagnet.className = 'wc-btn buy';
       ui.btnBuyMagnet.disabled = self.money < nextMag.price;
     }
@@ -1238,7 +1480,7 @@
       card.className = `weapon-card${equipped ? ' equipped' : ''}`;
       card.style.borderLeftColor = w.color;
 
-      const btnLabel = equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY $${w.price}`;
+      const btnLabel = equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY ${CRED}${w.price}`;
       const btnClass = equipped ? 'equipped' : owned ? '' : 'buy';
       const dpsLine = nextStats
         ? `${stats.dps} → ${nextStats.dps} DPS`
@@ -1247,13 +1489,13 @@
       card.innerHTML = `
         <div class="wc-top">
           <span class="wc-name">[${idx + 1}] ${w.name.toUpperCase()}</span>
-          <span class="wc-price">${owned ? `LV.${lv}/${stats.maxLevel}` : '$' + w.price}</span>
+          <span class="wc-price">${owned ? `LV.${lv}/${stats.maxLevel}` : CRED + w.price}</span>
         </div>
         <div class="wc-desc">${w.desc}</div>
         <div class="wc-footer">
           <span class="wc-stats">DMG ${stats.damage}${stats.pellets > 1 ? 'x' + stats.pellets : ''} &bull; ${dpsLine}</span>
           <div class="wc-actions">
-            ${owned && stats.nextUpgradeCost ? `<button class="wc-btn upgrade" type="button" ${self.money < stats.nextUpgradeCost ? 'disabled' : ''}>UP $${stats.nextUpgradeCost}</button>` : ''}
+            ${owned && stats.nextUpgradeCost ? `<button class="wc-btn upgrade" type="button" ${self.money < stats.nextUpgradeCost ? 'disabled' : ''}>UP ${CRED}${stats.nextUpgradeCost}</button>` : ''}
             <button class="wc-btn ${btnClass} main-btn" type="button" ${(!owned && !affordable) || equipped ? 'disabled' : ''}>${btnLabel}</button>
           </div>
         </div>
@@ -1318,13 +1560,68 @@
       ui.contextActionPill.textContent = `[F] WARP TO ${sp.nearPortal.label} • REC. LV.${sp.nearPortal.recommendedLevel}`;
     } else if (sp.nearStation) {
       ui.contextActionPill.classList.remove('hidden', 'portal');
-      ui.contextActionPill.textContent = sp.cargoUsed > 0
-        ? `[F] DOCK AT ISS BASE • SELL $${sp.cargoValue}`
-        : '[F] DOCK AT ISS BASE';
+      if (sp.readyMissionCount > 0) {
+        ui.contextActionPill.textContent = '[F] DOCK AT ISS • MISSION READY!';
+      } else {
+        ui.contextActionPill.textContent = sp.cargoUsed > 0
+          ? `[F] DOCK AT ISS BASE • SELL ${CRED}${sp.cargoValue}`
+          : '[F] DOCK AT ISS BASE';
+      }
     } else {
       ui.contextActionPill.classList.add('hidden');
     }
+    if (ui.missionsTabDot) {
+      ui.missionsTabDot.classList.toggle('hidden', !(sp.readyMissionCount > 0));
+    }
     if (music) music.setDocked(Boolean(sp.nearStation));
+
+    // Overdrive Combo Streak pill
+    if (ui.spComboPill && sp.combo) {
+      const showCombo = sp.combo.count >= 2 && sp.combo.timerRatio > 0;
+      ui.spComboPill.classList.toggle('hidden', !showCombo);
+      if (showCombo) {
+        ui.spComboLabel.textContent = sp.combo.label || `STREAK x1.0`;
+        ui.spComboCount.textContent = `${sp.combo.count} HIT`;
+        ui.spComboFill.style.width = `${Math.round(sp.combo.timerRatio * 100)}%`;
+      }
+    }
+
+    // Compact live NPC mission objectives (hidden on narrow mobile via CSS)
+    if (ui.spContractsMini && sp.missions) {
+      ui.spContractsMini.classList.remove('hidden');
+      const key = sp.missions.map((m) => {
+        const kSig = m.killsReq ? `${m.killsReq.progress}/${m.killsReq.goal}` : '-';
+        const iSig = (m.itemsReq || []).map((r) => `${r.haveQty}/${r.qty}`).join(',');
+        return `${m.id}:${m.accepted ? 1 : 0}:${kSig}:${iSig}:${m.canDeliver ? 1 : 0}`;
+      }).join('|');
+      if (ui.spContractsMini.dataset.key !== key) {
+        ui.spContractsMini.dataset.key = key;
+        ui.spContractsMini.innerHTML = sp.missions.map((m) => {
+          if (m.accepted === false) {
+            return `<div class="mini-contract">
+              <div class="mini-contract-top"><span>FLY TO ISS BASE • ${(sp.npc && sp.npc.name ? escapeHtml(sp.npc.name.split(' ')[0].toUpperCase()) : 'BROKER')}</span><b>LOCKED</b></div>
+              <div class="sp-bar-track"><div class="sp-bar-fill contract" style="width:0%"></div></div>
+            </div>`;
+          }
+          let doneSteps = 0;
+          let totalSteps = 0;
+          if (m.killsReq) {
+            doneSteps += Math.min(m.killsReq.progress, m.killsReq.goal);
+            totalSteps += m.killsReq.goal;
+          }
+          for (const r of m.itemsReq || []) {
+            doneSteps += Math.min(r.haveQty, r.qty);
+            totalSteps += r.qty;
+          }
+          const pct = Math.min(100, Math.round((doneSteps / Math.max(1, totalSteps)) * 100));
+          const rightTxt = m.canDeliver ? 'READY!' : `${doneSteps}/${totalSteps}`;
+          return `<div class="mini-contract${m.canDeliver ? ' ready' : ''}">
+            <div class="mini-contract-top"><span>#${m.orderNum || 1} ${escapeHtml(m.title)}</span><b>${rightTxt}</b></div>
+            <div class="sp-bar-track"><div class="sp-bar-fill contract" style="width:${pct}%"></div></div>
+          </div>`;
+        }).join('');
+      }
+    }
   }
 
   function renderInventoryDrawer(snapshot) {
@@ -1332,11 +1629,12 @@
     const self = snapshot.self;
     if (!sp || !self) return;
 
-    ui.invSub.textContent = `${sp.cargoUsed} / ${sp.cargoMax} UNITS • EST. $${sp.cargoValue}`;
+    ui.invSub.textContent = `${sp.cargoUsed} / ${sp.cargoMax} UNITS • EST. ${CRED}${sp.cargoValue}`;
     const pct = Math.min(100, (sp.cargoUsed / Math.max(1, sp.cargoMax)) * 100);
     ui.invCargoFill.style.width = `${pct}%`;
     ui.invCargoFill.classList.toggle('full', pct >= 100);
 
+    const reserved = sp.reservedCargo || {};
     const entries = Object.entries(sp.inventory).filter(([, q]) => q > 0);
     if (!entries.length) {
       ui.invList.innerHTML = '<div class="inv-empty">Cargo hold is empty. Mine crystals or defeat patrolling enemies.</div>';
@@ -1346,20 +1644,49 @@
         const def = CONFIG.SINGLEPLAYER.ITEMS[id];
         if (!def) return '';
         const unit = Math.round(def.value * mult);
+        const needQty = reserved[id] || 0;
+        const badge = needQty > 0 ? `<span class="inv-reserve-tag">MISSION ${Math.min(qty, needQty)}/${needQty}</span>` : '';
         return `<div class="inv-row">
           <div class="inv-row-left">
             <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
             <div>
-              <div class="inv-name">${def.name.toUpperCase()}</div>
-              <div class="inv-cat">${def.category === 'mineral' ? 'ORE' : 'SALVAGE'} • $${unit}/ea</div>
+              <div class="inv-name">${def.name.toUpperCase()}${badge}</div>
+              <div class="inv-cat">${def.category === 'mineral' ? 'ORE' : 'SALVAGE'} • ${CRED}${unit}/ea</div>
             </div>
           </div>
           <div class="inv-right">
             <div class="inv-qty">x${qty}</div>
-            <div class="inv-val">$${unit * qty}</div>
+            <div class="inv-val">${CRED}${unit * qty}</div>
           </div>
         </div>`;
       }).join('');
+    }
+
+    if (ui.invQuantumTitle && ui.invQuantumList) {
+      const qUsed = sp.quantumBagUsed || 0;
+      const qMax = sp.quantumBagMax || 500;
+      ui.invQuantumTitle.textContent = `QUANTUM BAG (${qUsed} / ${qMax})`;
+      const qEntries = Object.entries(sp.quantumBag || {}).filter(([, q]) => q > 0);
+      if (!qEntries.length) {
+        ui.invQuantumList.innerHTML = '<div class="inv-empty">Empty — deposit minerals &amp; scrap at any ISS Base.</div>';
+      } else {
+        ui.invQuantumList.innerHTML = qEntries.map(([id, qty]) => {
+          const def = CONFIG.SINGLEPLAYER.ITEMS[id];
+          if (!def) return '';
+          return `<div class="inv-row">
+            <div class="inv-row-left">
+              <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
+              <div>
+                <div class="inv-name">${def.name.toUpperCase()}</div>
+                <div class="inv-cat">${def.category === 'mineral' ? 'ORE' : 'SALVAGE'} • SAFE VAULT</div>
+              </div>
+            </div>
+            <div class="inv-right">
+              <div class="inv-qty">x${qty}</div>
+            </div>
+          </div>`;
+        }).join('');
+      }
     }
 
     const magRad = CONFIG.TOOLS.magnet.levels[self.magnetLevel].radius;
@@ -1381,22 +1708,54 @@
     ui.baseMoney.textContent = self.money;
     ui.baseContent.innerHTML = '';
 
+    if (ui.missionsTabDot) {
+      ui.missionsTabDot.classList.toggle('hidden', !(sp.readyMissionCount > 0));
+    }
+
     if (baseTab === 'market') {
+      if (sp.readyMissionCount > 0) {
+        const alert = document.createElement('div');
+        alert.className = 'market-mission-alert';
+        alert.innerHTML = `
+          <span>✓ MISSION #${(sp.activeMission && sp.activeMission.orderNum) || 1} READY FOR ${escapeHtml((sp.npc && sp.npc.name || 'BROKER').toUpperCase())}!</span>
+          <button type="button">OPEN MISSIONS</button>
+        `;
+        alert.querySelector('button').addEventListener('click', () => {
+          baseTab = 'missions';
+          for (const b of ui.baseModal.querySelectorAll('.base-tab')) {
+            b.classList.toggle('active', b.dataset.tab === 'missions');
+          }
+          renderBaseModal();
+        });
+        ui.baseContent.appendChild(alert);
+      }
+
       const banner = document.createElement('div');
       banner.className = 'market-banner';
+      const fullTag = sp.isFullHaulReady
+        ? ' <span class="full-haul-badge">FULL HAUL +20%!</span>'
+        : ' &bull; Fill 90%+ for +20% bonus';
       banner.innerHTML = `
         <div class="market-banner-info">
-          <strong>${sp.cargoUsed} / ${sp.cargoMax} CARGO UNITS</strong>
-          <span>Sell payout bonus from Extractor: +${sp.sellBonusPct}% &bull; Total value: $${sp.cargoValue}</span>
+          <strong>${sp.cargoUsed} / ${sp.cargoMax} CARGO UNITS${fullTag}</strong>
+          <span>Extractor bonus: +${sp.sellBonusPct}% &bull; Base payout: ${CRED}${sp.cargoValue}</span>
         </div>
-        <button class="btn-sell-all" type="button" ${sp.cargoUsed === 0 ? 'disabled' : ''}>SELL ALL (+$${sp.cargoValue})</button>
+        <div class="market-actions-group">
+          <button class="btn-sell-surplus" type="button" ${!sp.hasSurplusCargo ? 'disabled' : ''}>SELL SURPLUS</button>
+          <button class="btn-sell-all" type="button" ${sp.cargoUsed === 0 ? 'disabled' : ''}>SELL ALL (+${CRED}${sp.isFullHaulReady ? Math.round(sp.cargoValue * 1.2) : sp.cargoValue})</button>
+        </div>
       `;
+      banner.querySelector('.btn-sell-surplus').addEventListener('click', () => {
+        spWorld.sellSurplusCargo();
+        renderBaseModal();
+      });
       banner.querySelector('.btn-sell-all').addEventListener('click', () => {
         spWorld.sellAllCargo();
         renderBaseModal();
       });
       ui.baseContent.appendChild(banner);
 
+      const reserved = sp.reservedCargo || {};
       const entries = Object.entries(sp.inventory).filter(([, q]) => q > 0);
       if (!entries.length) {
         const empty = document.createElement('div');
@@ -1409,19 +1768,21 @@
           const def = CONFIG.SINGLEPLAYER.ITEMS[itemId];
           if (!def) continue;
           const unit = Math.round(def.value * mult);
+          const needQty = reserved[itemId] || 0;
+          const resTag = needQty > 0 ? `<span class="inv-reserve-tag">MISSION ${Math.min(qty, needQty)}/${needQty}</span>` : '';
           const row = document.createElement('div');
           row.className = 'sell-row';
           row.innerHTML = `
             <div class="inv-row-left">
               <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
               <div>
-                <div class="inv-name">${def.name.toUpperCase()} &times;${qty}</div>
-                <div class="inv-cat">$${unit} each &bull; Stack $${unit * qty}</div>
+                <div class="inv-name">${def.name.toUpperCase()} &times;${qty}${resTag}</div>
+                <div class="inv-cat">${CRED}${unit} each &bull; Stack ${CRED}${unit * qty}</div>
               </div>
             </div>
             <div class="sell-row-actions">
               <button class="wc-btn buy sell-one" type="button">SELL 1</button>
-              <button class="wc-btn upgrade sell-stack" type="button">ALL $${unit * qty}</button>
+              <button class="wc-btn upgrade sell-stack" type="button">ALL ${CRED}${unit * qty}</button>
             </div>
           `;
           row.querySelector('.sell-one').addEventListener('click', () => {
@@ -1435,6 +1796,137 @@
           ui.baseContent.appendChild(row);
         }
       }
+      return;
+    }
+
+    if (baseTab === 'quantum') {
+      const qUsed = sp.quantumBagUsed || 0;
+      const qMax = sp.quantumBagMax || 500;
+      const reserved = sp.reservedCargo || {};
+      const invEntries = Object.entries(sp.inventory || {}).filter(([, q]) => q > 0);
+      const bagEntries = Object.entries(sp.quantumBag || {}).filter(([, q]) => q > 0);
+      const hasSurplus = invEntries.some(([id, q]) => q > (reserved[id] || 0));
+
+      const qBanner = document.createElement('div');
+      qBanner.className = 'quantum-banner';
+      qBanner.innerHTML = `
+        <div class="quantum-banner-info">
+          <strong>QUANTUM BAG: ${qUsed} / ${qMax} UNITS</strong>
+          <span>Shared cross-sector vault accessible at every ISS Station. Saved items are NEVER lost on death.</span>
+        </div>
+        <div class="market-actions-group">
+          <button class="btn-sell-surplus btn-q-surplus" type="button" ${!hasSurplus || qUsed >= qMax ? 'disabled' : ''}>STORE SURPLUS</button>
+          <button class="btn-sell-all btn-q-all" type="button" ${sp.cargoUsed === 0 || qUsed >= qMax ? 'disabled' : ''}>STORE ALL</button>
+        </div>
+      `;
+      qBanner.querySelector('.btn-q-surplus').addEventListener('click', () => {
+        const res = spWorld.depositAllToQuantumBag({ keepMissionItems: true });
+        if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+        else pushFeedMessage(`STORED ${res.count} SURPLUS ITEMS IN QUANTUM BAG`, 'good');
+        renderBaseModal();
+      });
+      qBanner.querySelector('.btn-q-all').addEventListener('click', () => {
+        const res = spWorld.depositAllToQuantumBag({ keepMissionItems: false });
+        if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+        else pushFeedMessage(`STORED ${res.count} ITEMS IN QUANTUM BAG`, 'good');
+        renderBaseModal();
+      });
+      ui.baseContent.appendChild(qBanner);
+
+      const cols = document.createElement('div');
+      cols.className = 'quantum-columns';
+
+      // Left: Ship Cargo -> Quantum Bag
+      const leftCol = document.createElement('div');
+      leftCol.className = 'quantum-col';
+      leftCol.innerHTML = `<div class="quantum-col-head"><span>SHIP CARGO → BAG</span><span>${sp.cargoUsed}/${sp.cargoMax}</span></div>`;
+      if (!invEntries.length) {
+        const empty = document.createElement('div');
+        empty.className = 'inv-empty';
+        empty.textContent = 'Ship cargo hold is empty.';
+        leftCol.appendChild(empty);
+      } else {
+        for (const [itemId, qty] of invEntries) {
+          const def = CONFIG.SINGLEPLAYER.ITEMS[itemId];
+          if (!def) continue;
+          const needQty = reserved[itemId] || 0;
+          const resTag = needQty > 0 ? `<span class="inv-reserve-tag">MISSION ${Math.min(qty, needQty)}/${needQty}</span>` : '';
+          const row = document.createElement('div');
+          row.className = 'sell-row';
+          row.innerHTML = `
+            <div class="inv-row-left">
+              <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
+              <div>
+                <div class="inv-name">${def.name.toUpperCase()} &times;${qty}${resTag}</div>
+                <div class="inv-cat">${def.category === 'mineral' ? 'ORE' : 'SALVAGE'}</div>
+              </div>
+            </div>
+            <div class="sell-row-actions">
+              <button class="wc-btn buy q-dep-1" type="button" ${qUsed >= qMax ? 'disabled' : ''}>+1</button>
+              ${qty >= 5 ? `<button class="wc-btn buy q-dep-5" type="button" ${qUsed >= qMax ? 'disabled' : ''}>+5</button>` : ''}
+              <button class="wc-btn upgrade q-dep-all" type="button" ${qUsed >= qMax ? 'disabled' : ''}>ALL</button>
+            </div>
+          `;
+          const doDep = (n) => {
+            const res = spWorld.depositToQuantumBag(itemId, n);
+            if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+            renderBaseModal();
+          };
+          row.querySelector('.q-dep-1').addEventListener('click', () => doDep(1));
+          const b5 = row.querySelector('.q-dep-5');
+          if (b5) b5.addEventListener('click', () => doDep(5));
+          row.querySelector('.q-dep-all').addEventListener('click', () => doDep(null));
+          leftCol.appendChild(row);
+        }
+      }
+
+      // Right: Quantum Bag -> Ship Cargo
+      const rightCol = document.createElement('div');
+      rightCol.className = 'quantum-col vault';
+      rightCol.innerHTML = `<div class="quantum-col-head"><span>QUANTUM BAG → SHIP</span><span>${qUsed}/${qMax}</span></div>`;
+      if (!bagEntries.length) {
+        const empty = document.createElement('div');
+        empty.className = 'inv-empty';
+        empty.textContent = 'Quantum Bag is empty. Store ores or scrap here to share across every sector.';
+        rightCol.appendChild(empty);
+      } else {
+        for (const [itemId, qty] of bagEntries) {
+          const def = CONFIG.SINGLEPLAYER.ITEMS[itemId];
+          if (!def) continue;
+          const needQty = reserved[itemId] || 0;
+          const mTag = needQty > 0 ? `<span class="quantum-tag">MISSION</span>` : '';
+          const row = document.createElement('div');
+          row.className = 'sell-row';
+          row.innerHTML = `
+            <div class="inv-row-left">
+              <span class="inv-dot" style="background:${def.color};box-shadow:0 0 8px ${def.color};"></span>
+              <div>
+                <div class="inv-name">${def.name.toUpperCase()} &times;${qty}${mTag}</div>
+                <div class="inv-cat">${def.category === 'mineral' ? 'ORE' : 'SALVAGE'} • SAFE</div>
+              </div>
+            </div>
+            <div class="sell-row-actions">
+              <button class="wc-btn buy q-take-1" type="button" ${sp.cargoUsed >= sp.cargoMax ? 'disabled' : ''}>-1</button>
+              ${qty >= 5 ? `<button class="wc-btn buy q-take-5" type="button" ${sp.cargoUsed >= sp.cargoMax ? 'disabled' : ''}>-5</button>` : ''}
+              <button class="wc-btn upgrade q-take-all" type="button" ${sp.cargoUsed >= sp.cargoMax ? 'disabled' : ''}>TAKE</button>
+            </div>
+          `;
+          const doTake = (n) => {
+            const res = spWorld.withdrawFromQuantumBag(itemId, n);
+            if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+            renderBaseModal();
+          };
+          row.querySelector('.q-take-1').addEventListener('click', () => doTake(1));
+          const t5 = row.querySelector('.q-take-5');
+          if (t5) t5.addEventListener('click', () => doTake(5));
+          row.querySelector('.q-take-all').addEventListener('click', () => doTake(null));
+          rightCol.appendChild(row);
+        }
+      }
+
+      cols.appendChild(leftCol);
+      cols.appendChild(rightCol);
+      ui.baseContent.appendChild(cols);
       return;
     }
 
@@ -1455,7 +1947,7 @@
             <div class="hangar-meta">
               <div class="wc-top">
                 <span class="wc-name">${escapeHtml(s.name.toUpperCase())}</span>
-                <span class="wc-price">${owned ? (equipped ? 'ACTIVE' : 'OWNED') : '$' + s.price}</span>
+                <span class="wc-price">${owned ? (equipped ? 'ACTIVE' : 'OWNED') : CRED + s.price}</span>
               </div>
               <div class="wc-desc">${escapeHtml(s.desc)}</div>
             </div>
@@ -1467,8 +1959,8 @@
             <div class="hangar-stat"><span>REGEN</span><strong>+${s.baseShieldRegen}/s</strong></div>
           </div>
           <div class="wc-footer">
-            <span class="wc-stats">${equipped ? 'CURRENTLY PILOTING' : (owned ? 'READY TO LAUNCH' : `COST: $${s.price}`)}</span>
-            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'}" type="button" ${(!owned && self.money < s.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY $${s.price}`}</button>
+            <span class="wc-stats">${equipped ? 'CURRENTLY PILOTING' : (owned ? 'READY TO LAUNCH' : `COST: ${CRED}${s.price}`)}</span>
+            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'}" type="button" ${(!owned && self.money < s.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY ${CRED}${s.price}`}</button>
           </div>
         `;
         card.querySelector('button').addEventListener('click', () => {
@@ -1512,7 +2004,7 @@
           <div class="tool-pips">${pips}</div>
           <div class="wc-footer">
             <span class="wc-stats">${statText}</span>
-            <button class="wc-btn ${price === null ? 'equipped' : 'buy'}" type="button" ${(price === null || self.money < price) ? 'disabled' : ''}>${price === null ? 'MAXED' : `BUY $${price}`}</button>
+            <button class="wc-btn ${price === null ? 'equipped' : 'buy'}" type="button" ${(price === null || self.money < price) ? 'disabled' : ''}>${price === null ? 'MAXED' : `BUY ${CRED}${price}`}</button>
           </div>
         `;
         card.querySelector('button').addEventListener('click', () => {
@@ -1577,7 +2069,7 @@
         desc: 'Boosts market sell payout % and damage dealt to asteroids.',
         lv: self.extractorLevel,
         maxLv: exLvs.length - 1,
-        statText: nextEx ? `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% → +${Math.round(nextEx.sellBonusPct * 100)}% $` : `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% MAX`,
+        statText: nextEx ? `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% → +${Math.round(nextEx.sellBonusPct * 100)}% ${CRED}` : `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% MAX`,
         price: nextEx ? nextEx.price : null,
         onBuy: () => spWorld.buyExtractorUpgrade()
       });
@@ -1600,6 +2092,191 @@
       return;
     }
 
+    if (baseTab === 'missions') {
+      const npc = sp.npc || CONFIG.SINGLEPLAYER.STATION_NPCS[sp.map.id];
+      const portraitUrl = window.KosmoNpcs && npc ? window.KosmoNpcs.getPortraitUrl(npc.id) : '';
+      const showingThanks = lastNpcFeedback.mapId === sp.map.id && lastNpcFeedback.text;
+      const quoteText = showingThanks ? lastNpcFeedback.text : (npc ? npc.greeting : '');
+
+      const npcBanner = document.createElement('div');
+      npcBanner.className = 'npc-banner';
+      npcBanner.style.borderLeftColor = npc ? npc.accent : '#e07a3d';
+      const streak = sp.contractStreak || 0;
+      const streakPct = Math.min(50, Math.max(0, (streak - 1) * 10));
+      npcBanner.innerHTML = `
+        <div class="npc-portrait-frame" style="border-color:${npc ? npc.accent : '#415987'}">
+          ${portraitUrl ? `<img class="npc-portrait" src="${portraitUrl}" alt="${escapeHtml(npc.name)}" />` : ''}
+        </div>
+        <div class="npc-meta">
+          <div class="npc-top-row">
+            <div>
+              <div class="npc-name">${escapeHtml(npc ? npc.name : 'STATION BROKER')}</div>
+              <div class="npc-role" style="color:${npc ? npc.accent : '#5ef2ff'}">${escapeHtml(npc ? npc.role : 'MISSION CONTACT')} &bull; SECTOR ${sp.map.index}</div>
+            </div>
+            ${streak > 0 ? `<span class="npc-streak-badge">STREAK ${streak}${streakPct > 0 ? ` (+${streakPct}%)` : ''}</span>` : ''}
+          </div>
+          <div class="npc-quote${showingThanks ? ' thanks' : ''}">“${escapeHtml(quoteText)}”</div>
+        </div>
+      `;
+      ui.baseContent.appendChild(npcBanner);
+
+      const activeMission = sp.activeMission || (sp.missions && sp.missions[0]) || null;
+      const missionNum = (activeMission && activeMission.orderNum) || sp.missionNumber || 1;
+
+      const cHeader = document.createElement('div');
+      cHeader.className = 'shop-section-title';
+      cHeader.textContent = `${(npc ? npc.name : 'BROKER').toUpperCase()} — CURRENT MISSION (#${missionNum})`;
+      ui.baseContent.appendChild(cHeader);
+
+      const cargoStrip = document.createElement('div');
+      cargoStrip.className = 'mission-cargo-strip';
+      cargoStrip.innerHTML = `
+        <span>SHIP INVENTORY: ${sp.cargoUsed} / ${sp.cargoMax} UNITS</span>
+        <span>QUANTUM BAG: ${sp.quantumBagUsed || 0} / ${sp.quantumBagMax || 500} UNITS</span>
+      `;
+      ui.baseContent.appendChild(cargoStrip);
+
+      const cWrap = document.createElement('div');
+      cWrap.className = 'npc-mission-single';
+      if (activeMission) {
+        const m = activeMission;
+        const card = document.createElement('div');
+        card.className = `sp-upgrade-card mission-card${m.canDeliver ? ' ready' : ''}`;
+
+        let checklistHtml = '';
+        if (m.killsReq) {
+          const kr = m.killsReq;
+          checklistHtml += `
+            <div class="mission-req-row${kr.done ? ' done' : ''}">
+              <span class="mission-req-left">
+                <span class="mission-check">${kr.done ? '[✓]' : '[ ]'}</span>
+                <span class="mission-swatch" style="background:${kr.isWarden ? '#ffd23f' : '#ff5268'}"></span>
+                <span>Eliminate ${escapeHtml(kr.enemyName)}</span>
+              </span>
+              <span class="mission-req-qty">${kr.progress}/${kr.goal}</span>
+            </div>
+          `;
+        }
+        for (const req of (m.itemsReq || [])) {
+          const itemDef = CONFIG.SINGLEPLAYER.ITEMS[req.itemId];
+          const swatch = itemDef ? itemDef.color : '#ffd23f';
+          const needMore = Math.max(0, req.qty - req.haveQty);
+          const pullAmt = Math.min(needMore, req.inBagQty || 0);
+          checklistHtml += `
+            <div class="mission-req-row${req.done ? ' done' : ''}">
+              <span class="mission-req-left">
+                <span class="mission-check">${req.done ? '[✓]' : '[ ]'}</span>
+                <span class="mission-swatch" style="background:${swatch};box-shadow:0 0 5px ${swatch};"></span>
+                <span>Deliver ${escapeHtml(req.name)} <small style="color:#8da4c8;">(from cargo)</small></span>
+              </span>
+              <span class="mission-req-right">
+                ${pullAmt > 0 ? `<button class="btn-pull-bag" data-pull-item="${escapeHtml(req.itemId)}" data-pull-qty="${pullAmt}" type="button">PULL ${pullAmt} FROM BAG</button>` : ''}
+                <span class="mission-req-qty">${Math.min(req.haveQty, req.qty)}/${req.qty}</span>
+              </span>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="wc-top">
+            <span class="wc-name">#${m.orderNum || missionNum} &bull; ${escapeHtml(m.title)}</span>
+            <span class="tool-badge">${m.canDeliver ? 'READY!' : 'ACTIVE'}</span>
+          </div>
+          <div class="wc-desc">${escapeHtml(m.desc)}</div>
+          <div class="mission-checklist">${checklistHtml}</div>
+          <div class="wc-footer">
+            <span class="wc-stats">+${CRED}${m.rewardMoney} &bull; +${m.rewardXp} XP</span>
+            <div class="mission-actions">
+              <button class="wc-btn reroll" type="button" title="Swap for a new mission (resets streak)">↻</button>
+              <button class="wc-btn ${m.canDeliver ? 'buy' : ''} deliver-btn" type="button" ${!m.canDeliver ? 'disabled' : ''}>${m.canDeliver ? 'DELIVER & CLAIM' : 'IN PROGRESS'}</button>
+            </div>
+          </div>
+          <div class="mission-next-hint">Required minerals/scrap are taken from Ship Inventory on turn-in. Next mission starts after claiming reward.</div>
+        `;
+        for (const pullBtn of card.querySelectorAll('.btn-pull-bag')) {
+          pullBtn.addEventListener('click', () => {
+            const res = spWorld.withdrawFromQuantumBag(pullBtn.dataset.pullItem, Number(pullBtn.dataset.pullQty));
+            if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+            renderBaseModal();
+          });
+        }
+        card.querySelector('.deliver-btn').addEventListener('click', () => {
+          const res = spWorld.deliverMission(m.id);
+          if (res && res.ok) {
+            const takenStr = Array.isArray(res.deliveredItems) && res.deliveredItems.length
+              ? ` (Took ${res.deliveredItems.map((d) => `${d.qty} ${d.name}`).join(', ')} from cargo.)`
+              : '';
+            lastNpcFeedback = {
+              mapId: sp.map.id,
+              text: `${res.thanksQuote || 'Pleasure doing business with you.'}${takenStr} Next up: ${res.nextMission ? res.nextMission.title : 'new order ready'}.`
+            };
+            if (sfx) sfx.playBuy && sfx.playBuy();
+          }
+          renderBaseModal();
+        });
+        card.querySelector('.reroll').addEventListener('click', () => {
+          spWorld.rerollMission(m.id);
+          lastNpcFeedback = { mapId: sp.map.id, text: 'Alright, I’ve got another job on the board. Streak reset.' };
+          renderBaseModal();
+        });
+        cWrap.appendChild(card);
+      }
+      ui.baseContent.appendChild(cWrap);
+
+      const mHeader = document.createElement('div');
+      mHeader.className = 'shop-section-title';
+      mHeader.textContent = 'PERMANENT PILOT MILESTONES & PERKS';
+      ui.baseContent.appendChild(mHeader);
+
+      const mGrid = document.createElement('div');
+      mGrid.className = 'base-grid';
+      for (const m of (sp.milestones || [])) {
+        const pct = Math.min(100, Math.round((m.current / Math.max(1, m.target)) * 100));
+        const card = document.createElement('div');
+        card.className = `sp-upgrade-card milestone-card${m.unlocked ? ' unlocked' : ''}`;
+        card.innerHTML = `
+          <div class="wc-top"><span class="wc-name">${m.unlocked ? '★ ' : ''}${escapeHtml(m.name.toUpperCase())}</span><span class="tool-badge">${m.unlocked ? 'UNLOCKED' : `${Math.min(m.current, m.target)}/${m.target}`}</span></div>
+          <div class="wc-desc">${escapeHtml(m.desc)}</div>
+          <div class="sp-bar-track"><div class="sp-bar-fill xp" style="width:${pct}%"></div></div>
+          <div class="wc-footer"><span class="wc-stats">PERK: ${escapeHtml(m.perkText)}</span></div>
+        `;
+        mGrid.appendChild(card);
+      }
+      ui.baseContent.appendChild(mGrid);
+
+      const lHeader = document.createElement('div');
+      lHeader.className = 'shop-section-title';
+      lHeader.textContent = 'CLOUD PILOT HALL OF FAME';
+      ui.baseContent.appendChild(lHeader);
+
+      const lbWrap = document.createElement('div');
+      lbWrap.className = 'cloud-lb';
+      const renderRows = (rows) => {
+        if (!rows || !rows.length) {
+          lbWrap.innerHTML = '<div class="inv-empty">Sign up and sync a run to appear on the Hall of Fame!</div>';
+          return;
+        }
+        lbWrap.innerHTML = rows.map((r, i) => `
+          <div class="cloud-lb-row${auth && auth.user && auth.user.username === r.username ? ' me' : ''}">
+            <span>#${i + 1} ${escapeHtml(r.username)}</span>
+            <span>LV.${r.level} &bull; ${CRED}${r.money} &bull; ${r.kills} KILLS</span>
+          </div>
+        `).join('');
+      };
+      renderRows(cachedLeaderboard);
+      ui.baseContent.appendChild(lbWrap);
+
+      if (auth) {
+        auth.fetchLeaderboard().then((res) => {
+          if (res && res.ok && Array.isArray(res.leaders)) {
+            cachedLeaderboard = res.leaders;
+            if (baseModalOpen && baseTab === 'missions') renderRows(cachedLeaderboard);
+          }
+        });
+      }
+      return;
+    }
+
     // Weapons tab (includes Antimatter Cannon!)
     const grid = document.createElement('div');
     grid.className = 'base-grid';
@@ -1616,14 +2293,14 @@
       card.innerHTML = `
         <div class="wc-top">
           <span class="wc-name">[${idx + 1}] ${w.name.toUpperCase()}</span>
-          <span class="wc-price">${owned ? `LV.${lv}/${stats.maxLevel}` : '$' + w.price}</span>
+          <span class="wc-price">${owned ? `LV.${lv}/${stats.maxLevel}` : CRED + w.price}</span>
         </div>
         <div class="wc-desc">${w.desc}</div>
         <div class="wc-footer">
           <span class="wc-stats">${nextStats ? `${stats.dps} → ${nextStats.dps} DPS` : `${stats.dps} DPS (MAX)`}</span>
           <div class="wc-actions">
-            ${owned && stats.nextUpgradeCost ? `<button class="wc-btn upgrade" type="button" ${self.money < stats.nextUpgradeCost ? 'disabled' : ''}>UP $${stats.nextUpgradeCost}</button>` : ''}
-            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'} main-btn" type="button" ${(!owned && self.money < w.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY $${w.price}`}</button>
+            ${owned && stats.nextUpgradeCost ? `<button class="wc-btn upgrade" type="button" ${self.money < stats.nextUpgradeCost ? 'disabled' : ''}>UP ${CRED}${stats.nextUpgradeCost}</button>` : ''}
+            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'} main-btn" type="button" ${(!owned && self.money < w.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY ${CRED}${w.price}`}</button>
           </div>
         </div>
       `;
@@ -1695,6 +2372,16 @@
           minimapCtx.fillRect(ex - s / 2, ey - s / 2, s, s);
         }
       }
+      if (snapshot.anomalies) {
+        for (const an of snapshot.anomalies) {
+          const ax = an.x * scaleX;
+          const ay = an.y * scaleY;
+          minimapCtx.fillStyle = an.color;
+          minimapCtx.beginPath();
+          minimapCtx.arc(ax, ay, 4, 0, Math.PI * 2);
+          minimapCtx.fill();
+        }
+      }
       if (snapshot.self && snapshot.self.alive) {
         const mx = snapshot.self.x * scaleX;
         const my = snapshot.self.y * scaleY;
@@ -1750,7 +2437,7 @@
           badge: def.rarity.toUpperCase(),
           sizeText: `${(sizeDef ? sizeDef.label : m.size).toUpperCase()}${qtyLabel}`,
           metricLabel: 'VALUE',
-          metricValue: `$${m.value}`,
+          metricValue: `${CRED}${m.value}`,
           metricColor: '#ffd23f'
         };
       }
@@ -1773,7 +2460,33 @@
             badge: 'SALVAGE',
             sizeText: `STACK x${dr.qty}`,
             metricLabel: 'SELL VALUE',
-            metricValue: `$${(itemDef ? itemDef.value : 0) * dr.qty}`,
+            metricValue: `${CRED}${(itemDef ? itemDef.value : 0) * dr.qty}`,
+            metricColor: '#ffd23f'
+          };
+          break;
+        }
+      }
+    }
+
+    // Hover Cosmic Anomalies (Solo)
+    if (!found && latestSnapshot.anomalies) {
+      for (const an of latestSnapshot.anomalies) {
+        const node = renderer.anomalyNodes.get(an.id);
+        const ax = node ? node.container.x : an.x;
+        const ay = node ? node.container.y : an.y;
+        if (Math.hypot(worldPos.x - ax, worldPos.y - ay) <= an.radius + 14) {
+          found = {
+            kind: 'anomaly',
+            x: ax,
+            y: ay,
+            radius: an.radius,
+            color: an.color,
+            colorInt: an.colorInt,
+            title: an.name.toUpperCase(),
+            badge: an.badge || 'ANOMALY',
+            sizeText: 'LIMITED EVENT LOOT',
+            metricLabel: 'INTEGRITY',
+            metricValue: `${an.hp} / ${an.maxHp}`,
             metricColor: '#ffd23f'
           };
           break;
@@ -1875,7 +2588,7 @@
             metricLabel: 'COLLISION',
             metricValue: lethal
               ? `KILLS YOU (${sizeDef.impactDamage} DMG)`
-              : `-${sizeDef.impactDamage} HP / -${Math.round(sizeDef.moneyDrainPct * 100)}% $`,
+              : `-${sizeDef.impactDamage} HP / -${Math.round(sizeDef.moneyDrainPct * 100)}% ${CRED}`,
             metricColor: lethal ? '#ff5d6c' : '#ffb84d'
           };
           break;
@@ -1934,9 +2647,12 @@
     socket.emit('input', input);
   }, 1000 / 30);
 
-  // On native Android app, default to offline-ready Solo Expedition
+  // On native Android app, default to offline-ready Solo Expedition & enable touch UI immediately
   if (isNativeMobile) {
+    document.body.classList.add('touch-device');
+    controls.touch.active = true;
     setTitleMode('sp');
+    syncTouchControlsVisibility();
   }
 
   // Main 60+ FPS PixiJS render loop
@@ -1956,6 +2672,7 @@
       const snap = spWorld.getSnapshot();
       latestSnapshot = snap;
       renderer.handleServerEvents(snap.events, selfId);
+      if (sfx) sfx.handleEvents(snap.events, selfId, renderer.camera);
       processFeedEvents(snap.events);
       updateHud(snap);
     }

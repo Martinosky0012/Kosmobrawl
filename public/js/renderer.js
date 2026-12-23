@@ -36,6 +36,7 @@
       this.asteroidNodes = new Map();
       this.projectileNodes = new Map();
       this.enemyNodes = new Map();
+      this.anomalyNodes = new Map();
       this.dropNodes = new Map();
       this.portalNodes = new Map();
       this.stationNode = null;
@@ -65,6 +66,9 @@
 
       mountEl.appendChild(this.app.canvas);
       this.atlas = window.KosmoSprites.createSpriteAtlas(this.CONFIG);
+      if (window.KosmoSprites.loadCustomSprites) {
+        await window.KosmoSprites.loadCustomSprites(this.atlas, this.CONFIG);
+      }
 
       // Build scene hierarchy
       this.bgContainer = new PIXI.Container();
@@ -226,6 +230,7 @@
       clearMap(this.asteroidNodes, this.layers.asteroids);
       clearMap(this.projectileNodes, this.layers.projectiles);
       clearMap(this.enemyNodes, this.layers.enemies);
+      clearMap(this.anomalyNodes, this.layers.enemies);
       clearMap(this.dropNodes, this.layers.drops);
       clearMap(this.portalNodes, this.layers.stationPortals);
 
@@ -369,7 +374,7 @@
             });
           }
           if (ev.playerId === selfId) {
-            this.spawnFloatingText(ev.x, ev.y - 16, `+$${ev.value} ${def ? def.name.toUpperCase() : ''}`, def ? def.color : '#ffd23f');
+            this.spawnFloatingText(ev.x, ev.y - 16, `+₵${ev.value} ${def ? def.name.toUpperCase() : ''}`, def ? def.color : '#ffd23f');
           }
         } else if (ev.type === 'shoot') {
           this.spawnParticle({
@@ -415,7 +420,7 @@
           this.spawnRing(ev.x, ev.y, 0xff4757, 1.9, 0.35);
           if (ev.playerId === selfId) {
             this.addShake(14);
-            const msg = ev.drained > 0 ? `-$${ev.drained}  -${ev.damage} HP` : `-${ev.damage} HP IMPACT!`;
+            const msg = ev.drained > 0 ? `-₵${ev.drained}  -${ev.damage} HP` : `-${ev.damage} HP IMPACT!`;
             this.spawnFloatingText(ev.x, ev.y - 24, msg, '#ff5d6c');
           }
         } else if (ev.type === 'explosion' || ev.type === 'playerKilled') {
@@ -449,7 +454,7 @@
             this.addShake(ev.victimId === selfId ? 20 : 8);
           }
           if (ev.type === 'playerKilled' && ev.attackerId === selfId && ev.bounty > 0) {
-            this.spawnFloatingText(ev.x, ev.y - 26, `+$${ev.bounty} BOUNTY!`, '#7dff3a');
+            this.spawnFloatingText(ev.x, ev.y - 26, `+₵${ev.bounty} BOUNTY!`, '#7dff3a');
           }
         } else if (ev.type === 'heal' && ev.playerId === selfId) {
           this.spawnRing(ev.x, ev.y, 0x3de68c, 1.6, 0.35);
@@ -514,7 +519,7 @@
           this.spawnFloatingText(ev.x, ev.y - 36, `LEVEL UP! LV.${ev.level}`, '#7dff3a');
         } else if (ev.type === 'spSell') {
           this.spawnRing(ev.x, ev.y, 0xffd23f, 2.2, 0.4);
-          this.spawnFloatingText(ev.x, ev.y - 26, `SOLD +$${ev.amount}`, '#ffd23f');
+          this.spawnFloatingText(ev.x, ev.y - 26, `SOLD +₵${ev.amount}`, '#ffd23f');
         } else if (ev.type === 'spWarp') {
           this.spawnRing(ev.x, ev.y, ev.colorInt || 0x5ef2ff, 3.4, 0.6);
           this.spawnFloatingText(ev.x, ev.y - 34, `SECTOR ${ev.index}: ${ev.mapName.toUpperCase()}`, '#e8f5ff');
@@ -559,6 +564,33 @@
           this.spawnRing(ev.x, ev.y, 0xffd23f, 2.4, 0.44);
           this.spawnRing(ev.x, ev.y, 0x5ef2ff, 1.9, 0.36);
           this.spawnFloatingText(ev.x, ev.y - 28, `${ev.label} EQUIPPED`, '#ffd23f');
+        } else if (ev.type === 'spLuckyVein') {
+          this.spawnRing(ev.x, ev.y, 0xffd23f, 2.0, 0.38);
+          this.spawnFloatingText(ev.x, ev.y - 34, `★ LUCKY VEIN x2!`, '#ffd23f');
+        } else if (ev.type === 'spFullHaul') {
+          this.spawnRing(ev.x, ev.y, 0x7dff3a, 2.8, 0.52);
+          this.spawnRing(ev.x, ev.y, 0xffd23f, 2.2, 0.4);
+          this.spawnFloatingText(ev.x, ev.y - 36, `★ FULL HAUL +₵${ev.amount} (+₵${ev.bonusAmount}!)`, '#7dff3a');
+        } else if (ev.type === 'spContractDone') {
+          this.spawnRing(ev.x, ev.y, 0x7dff3a, 2.6, 0.48);
+          this.spawnFloatingText(ev.x, ev.y - 42, `✓ ${ev.title} +₵${ev.rewardMoney}`, '#7dff3a');
+          if (Array.isArray(ev.deliveredItems) && ev.deliveredItems.length > 0) {
+            const summary = ev.deliveredItems.map((d) => `-${d.qty} ${d.name.toUpperCase()}`).join(', ');
+            this.spawnFloatingText(ev.x, ev.y - 22, `DELIVERED ${summary}`, '#ffd23f');
+          }
+        } else if (ev.type === 'spMissionReady') {
+          this.spawnRing(ev.x, ev.y, 0x7dff3a, 2.4, 0.45);
+          this.spawnFloatingText(ev.x, ev.y - 38, `✓ MISSION READY: RETURN TO STATION!`, '#7dff3a');
+        } else if (ev.type === 'spMilestone') {
+          this.spawnRing(ev.x, ev.y, 0xffd23f, 3.2, 0.62);
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 2.5, 0.48);
+          this.spawnFloatingText(ev.x, ev.y - 52, `★ PERK: ${ev.perkText}`, '#ffd23f');
+        } else if (ev.type === 'spAnomalySpawn') {
+          this.spawnRing(ev.x, ev.y, ev.colorInt || 0x5ef2ff, 3.2, 0.55);
+        } else if (ev.type === 'spAnomalyCleared') {
+          this.addShake(14);
+          this.spawnRing(ev.x, ev.y, ev.colorInt || 0xffd23f, 3.0, 0.52);
+          this.spawnFloatingText(ev.x, ev.y - 38, `★ ANOMALY +₵${ev.bonus}`, '#ffd23f');
         }
       }
     }
@@ -606,6 +638,7 @@
         this.syncAsteroids(snapshot.asteroids, smooth);
         this.syncProjectiles(snapshot.projectiles, smooth);
         this.syncEnemies(snapshot.enemies || [], smooth);
+        this.syncAnomalies(snapshot.anomalies || [], smooth);
         this.syncShips(snapshot.players, selfId, smooth);
         this.drawMagnetEffects(snapshot, selfId);
         this.drawCompassHints(snapshot, selfId);
@@ -695,7 +728,7 @@
         sprite.scale.set(1.65);
 
         const labelStyle = new PIXI.TextStyle({
-          fontFamily: '"Silkscreen", monospace',
+          fontFamily: '"Silkscreen", "Chakra Petch", "Segoe UI", "Roboto", monospace',
           fontSize: 12,
           fill: '#8bf7ff',
           stroke: { color: '#040509', width: 4 }
@@ -742,7 +775,7 @@
           ring.circle(0, 0, 74).stroke({ width: 1.5, color: 0xffffff, alpha: 0.35 });
 
           const titleStyle = new PIXI.TextStyle({
-            fontFamily: '"Silkscreen", monospace',
+            fontFamily: '"Silkscreen", "Chakra Petch", "Segoe UI", "Roboto", monospace',
             fontSize: 12,
             fill: pt.color,
             stroke: { color: '#040509', width: 4 }
@@ -752,7 +785,7 @@
           title.y = -88;
 
           const subStyle = new PIXI.TextStyle({
-            fontFamily: '"Silkscreen", monospace',
+            fontFamily: '"Silkscreen", "Chakra Petch", "Segoe UI", "Roboto", monospace',
             fontSize: 10,
             fill: '#ffd23f',
             stroke: { color: '#040509', width: 3 }
@@ -867,7 +900,7 @@
           sprite.scale.set((e.radius * 2.15) / Math.max(1, tex.width));
 
           const tagStyle = new PIXI.TextStyle({
-            fontFamily: '"Silkscreen", monospace',
+            fontFamily: '"Silkscreen", "Chakra Petch", "Segoe UI", "Roboto", monospace',
             fontSize: e.isWarden ? 11 : 10,
             fill: e.isWarden ? '#ffd23f' : (e.behavior === 'passive' ? '#7defff' : '#ff9ca8'),
             stroke: { color: '#040509', width: 3 }
@@ -923,6 +956,83 @@
       }
     }
 
+    syncAnomalies(anomalies, smooth) {
+      const seen = new Set();
+      for (const an of anomalies) {
+        seen.add(an.id);
+        let node = this.anomalyNodes.get(an.id);
+        if (!node) {
+          const container = new PIXI.Container();
+          container.x = an.x;
+          container.y = an.y;
+
+          const halo = new PIXI.Sprite(this.atlas.glow);
+          halo.anchor.set(0.5);
+          halo.tint = an.colorInt;
+          halo.blendMode = 'add';
+          halo.alpha = 0.65;
+          halo.scale.set(1.9);
+
+          const ring = new PIXI.Graphics();
+          ring.circle(0, 0, an.radius + 10).stroke({ width: 2.5, color: an.colorInt, alpha: 0.78 });
+
+          const tex = (this.atlas.anomalies && this.atlas.anomalies[an.type]) || this.atlas.pixel;
+          const sprite = new PIXI.Sprite(tex);
+          sprite.anchor.set(0.5);
+          sprite.scale.set((an.radius * 2.2) / Math.max(1, tex.width));
+
+          const tagStyle = new PIXI.TextStyle({
+            fontFamily: '"Silkscreen", "Chakra Petch", "Segoe UI", "Roboto", monospace',
+            fontSize: 10,
+            fill: an.color,
+            stroke: { color: '#040509', width: 3 }
+          });
+          const label = new PIXI.Text({ text: `★ ${an.name.toUpperCase()}`, style: tagStyle });
+          label.anchor.set(0.5);
+          label.y = -(an.radius + 20);
+
+          const hpBar = new PIXI.Graphics();
+          container.addChild(halo, ring, sprite, hpBar, label);
+          this.layers.enemies.addChild(container);
+          node = { container, halo, ring, sprite, hpBar, lastHp: -1 };
+          this.anomalyNodes.set(an.id, node);
+        }
+
+        node.container.x = lerp(node.container.x, an.x, smooth);
+        node.container.y = lerp(node.container.y, an.y, smooth);
+        node.sprite.rotation += 0.018;
+        node.halo.scale.set(1.8 + Math.sin(this.elapsed * 4.5) * 0.22);
+
+        if (Math.random() < 0.28) {
+          this.spawnParticle({
+            x: node.container.x + (Math.random() - 0.5) * an.radius,
+            y: node.container.y + (Math.random() - 0.5) * an.radius,
+            color: an.colorInt,
+            scale: 1.0,
+            life: 0.45,
+            back: true
+          });
+        }
+
+        if (node.lastHp !== an.hp) {
+          node.lastHp = an.hp;
+          const ratio = Math.max(0, Math.min(1, an.hp / an.maxHp));
+          const barW = 54;
+          node.hpBar.clear();
+          node.hpBar.rect(-barW / 2 - 1, an.radius + 9, barW + 2, 5).fill(0x090c14);
+          node.hpBar.rect(-barW / 2, an.radius + 10, barW * ratio, 3).fill(an.colorInt);
+        }
+      }
+
+      for (const [id, node] of this.anomalyNodes) {
+        if (!seen.has(id)) {
+          this.layers.enemies.removeChild(node.container);
+          node.container.destroy({ children: true });
+          this.anomalyNodes.delete(id);
+        }
+      }
+    }
+
     drawCompassHints(snapshot, selfId) {
       const g = this.compassGraphic;
       if (!g) return;
@@ -962,6 +1072,13 @@
           if (pt.recommendedLevel > sp.map.recommendedLevel && sp.level >= pt.recommendedLevel) {
             drawChevron(pt.x, pt.y, pt.colorInt, 320);
           }
+        }
+      }
+
+      // Guide toward active Cosmic Anomaly
+      if (snapshot.anomalies) {
+        for (const an of snapshot.anomalies) {
+          drawChevron(an.x, an.y, an.colorInt, 220);
         }
       }
     }
@@ -1269,6 +1386,7 @@
         node.container.x = lerp(node.container.x, p.x, smooth);
         node.container.y = lerp(node.container.y, p.y, smooth);
         node.sprite.rotation = lerpAngle(node.sprite.rotation, p.angle, Math.min(1, smooth * 1.3));
+        if (p.shipId === 'falcon') node.energyShieldRing.rotation = node.sprite.rotation;
 
         // Invulnerability blink (skip blink when Nebula Bubble is clearly visible)
         node.sprite.alpha = (!p.shieldActive && p.invuln) ? (Math.sin(this.elapsed * 28) > 0 ? 0.95 : 0.35) : 1;
@@ -1303,19 +1421,38 @@
 
         // Thruster exhaust sparks when moving fast
         const speed = Math.hypot(p.vx, p.vy);
-        if (speed > 65 && Math.random() < 0.55) {
-          const backX = node.container.x - Math.cos(node.sprite.rotation) * 19;
-          const backY = node.container.y - Math.sin(node.sprite.rotation) * 19;
-          this.spawnParticle({
-            x: backX + (Math.random() - 0.5) * 6,
-            y: backY + (Math.random() - 0.5) * 6,
-            vx: -Math.cos(node.sprite.rotation) * (60 + Math.random() * 50),
-            vy: -Math.sin(node.sprite.rotation) * (60 + Math.random() * 50),
-            color: Math.random() > 0.4 ? 0xffb84d : 0x5ef2ff,
-            scale: 0.9,
-            life: 0.22,
-            back: true
-          });
+        if (speed > 65 && Math.random() < (p.shipId === 'falcon' ? 0.85 : 0.55)) {
+          const backDist = p.shipExhaustOffset || 19;
+          const rot = node.sprite.rotation;
+          const backX = node.container.x - Math.cos(rot) * backDist;
+          const backY = node.container.y - Math.sin(rot) * backDist;
+          if (p.shipId === 'falcon') {
+            const perpX = -Math.sin(rot);
+            const perpY = Math.cos(rot);
+            const lane = (Math.floor(Math.random() * 3) - 1) * 5.5;
+            const sparkCol = lane === 0 ? 0xff9f43 : (Math.random() > 0.35 ? 0x5ef2ff : 0xffd23f);
+            this.spawnParticle({
+              x: backX + perpX * lane,
+              y: backY + perpY * lane,
+              vx: -Math.cos(rot) * (95 + Math.random() * 75),
+              vy: -Math.sin(rot) * (95 + Math.random() * 75),
+              color: sparkCol,
+              scale: lane === 0 ? 1.05 : 0.82,
+              life: 0.25,
+              back: true
+            });
+          } else {
+            this.spawnParticle({
+              x: backX + (Math.random() - 0.5) * 6,
+              y: backY + (Math.random() - 0.5) * 6,
+              vx: -Math.cos(rot) * (60 + Math.random() * 50),
+              vy: -Math.sin(rot) * (60 + Math.random() * 50),
+              color: Math.random() > 0.4 ? 0xffb84d : 0x5ef2ff,
+              scale: 0.9,
+              life: 0.22,
+              back: true
+            });
+          }
         }
 
         // Subtle passive energy shield aura (Solo Expedition ship classes)
@@ -1330,11 +1467,17 @@
           node.energyShieldRing.clear();
           if (sMax > 0 && sVal > 0) {
             const sRatio = Math.max(0, Math.min(1, sVal / sMax));
-            const r = Math.round(24 * ((p.shipScale || 1.18) / 1.18));
-            node.energyShieldRing.circle(0, 0, r).stroke({ width: 2, color: 0x5ef2ff, alpha: 0.16 + sRatio * 0.29 });
-            node.energyShieldRing.circle(0, 0, r).fill({ color: 0x5ef2ff, alpha: 0.03 + sRatio * 0.04 });
+            const r = p.shipShieldRadius || Math.round(24 * ((p.shipScale || 1.18) / 1.18));
+            if (p.shipId === 'falcon') {
+              node.energyShieldRing.ellipse(0, 0, r + 8, r - 8).stroke({ width: 2, color: 0x5ef2ff, alpha: 0.16 + sRatio * 0.29 });
+              node.energyShieldRing.ellipse(0, 0, r + 8, r - 8).fill({ color: 0x5ef2ff, alpha: 0.03 + sRatio * 0.04 });
+            } else {
+              node.energyShieldRing.circle(0, 0, r).stroke({ width: 2, color: 0x5ef2ff, alpha: 0.16 + sRatio * 0.29 });
+              node.energyShieldRing.circle(0, 0, r).fill({ color: 0x5ef2ff, alpha: 0.03 + sRatio * 0.04 });
+            }
           }
 
+          node.energyShieldRing.rotation = node.sprite.rotation;
           const ratio = Math.max(0, Math.min(1, p.hp / p.maxHp));
           const barW = 42;
           const hpColor = ratio > 0.55 ? 0x3de68c : ratio > 0.28 ? 0xffd23f : 0xff4757;

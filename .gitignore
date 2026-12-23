@@ -6,5 +6,6 @@ dist/
 dist-apk/
 www/
 android/
+data/
 duckdns.local.json
 

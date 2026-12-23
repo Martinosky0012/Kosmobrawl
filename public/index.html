@@ -7,17 +7,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/style.css?v=0.4.2" />
 </head>
 <body>
   <!-- Fullscreen PixiJS Dark-Space Viewport -->
   <div id="game-root"></div>
   <div class="scanlines" aria-hidden="true"></div>
 
-  <!-- COMPACT MUSIC WIDGET (KEY M) -->
+  <!-- COMPACT AUDIO WIDGET (KEY M = MUSIC) -->
   <div id="music-widget" class="music-widget">
-    <button id="btn-music-toggle" class="btn-music-toggle" type="button" title="Toggle music [M]">♪ ZEN</button>
-    <input id="music-volume" class="music-volume" type="range" min="0" max="100" value="45" aria-label="Music volume" />
+    <button id="btn-music-toggle" class="btn-music-toggle" type="button" title="Toggle music [M]">♪ MUSIC</button>
+    <input id="music-volume" class="music-volume" type="range" min="0" max="100" value="50" aria-label="Music volume" />
+    <span id="music-vol-pct" class="music-vol-pct">50%</span>
+    <span class="audio-divider" aria-hidden="true"></span>
+    <button id="btn-sfx-toggle" class="btn-sfx-toggle" type="button" title="Toggle sound effects">FX ON</button>
   </div>
 
   <!-- TITLE / QUICK LAUNCH OVERLAY -->
@@ -35,6 +38,17 @@
       <div class="mode-selector" role="tablist" aria-label="Game Mode">
         <button id="mode-mp" class="mode-tab active" type="button" role="tab" aria-selected="true">MULTIPLAYER .IO</button>
         <button id="mode-sp" class="mode-tab" type="button" role="tab" aria-selected="false">SOLO EXPEDITION</button>
+      </div>
+
+      <div id="account-strip" class="account-strip">
+        <div class="account-info">
+          <span id="account-dot" class="account-dot local"></span>
+          <span id="account-text" class="account-text">GUEST &bull; LOCAL SAVE</span>
+        </div>
+        <div class="account-actions">
+          <button id="btn-auth-open" class="btn-account" type="button">SIGN UP / LOGIN</button>
+          <button id="btn-auth-logout" class="btn-account muted hidden" type="button">LOG OUT</button>
+        </div>
       </div>
 
       <div id="sp-save-strip" class="sp-save-strip hidden">
@@ -79,7 +93,7 @@
     <div class="hud-panel hud-status">
       <div class="stat-top">
         <div class="credits-box">
-          <span class="credits-symbol">$</span>
+          <span class="credits-symbol" aria-label="Credits"><svg class="credit-emblem" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><line x1="12" y1="2.2" x2="12" y2="21.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/><path d="M17.8 7.4C16.4 5.9 14.4 5.2 12 5.2C7.8 5.2 5 8 5 12C5 16 7.8 18.8 12 18.8C14.4 18.8 16.4 18.1 17.8 16.6" fill="none" stroke="currentColor" stroke-width="3.0" stroke-linecap="square" stroke-linejoin="miter"/></svg></span>
           <span id="hud-money">0</span>
         </div>
         <div class="kills-box">
@@ -155,6 +169,14 @@
         <button id="btn-sp-inv" class="sp-mini-btn" type="button"><span class="keycap">I</span> INV</button>
         <button id="btn-sp-menu" class="sp-mini-btn muted" type="button">MENU</button>
       </div>
+      <div id="sp-combo-pill" class="sp-combo-pill hidden">
+        <div class="sp-combo-top">
+          <span id="sp-combo-label">STREAK x1.2</span>
+          <span id="sp-combo-count">3x</span>
+        </div>
+        <div class="sp-bar-track"><div id="sp-combo-fill" class="sp-bar-fill combo" style="width:100%;"></div></div>
+      </div>
+      <div id="sp-contracts-mini" class="sp-contracts-mini hidden"></div>
     </div>
 
     <!-- Bottom Left: Separated Patch Hull Quick-Heal + Hint -->
@@ -216,7 +238,7 @@
     <div class="shop-header">
       <div>
         <div class="shop-title">SHIP ARMORY</div>
-        <div class="shop-sub">CREDITS: $<span id="shop-money">0</span></div>
+        <div class="shop-sub">CREDITS: <svg class="credit-emblem inline" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><line x1="12" y1="2.2" x2="12" y2="21.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/><path d="M17.8 7.4C16.4 5.9 14.4 5.2 12 5.2C7.8 5.2 5 8 5 12C5 16 7.8 18.8 12 18.8C14.4 18.8 16.4 18.1 17.8 16.6" fill="none" stroke="currentColor" stroke-width="3.0" stroke-linecap="square" stroke-linejoin="miter"/></svg><span id="shop-money">0</span></div>
       </div>
       <button id="btn-shop-close" class="btn-icon" type="button">&times;</button>
     </div>
@@ -228,14 +250,14 @@
           <div class="util-name" id="repair-name">PATCH HULL (+45 HP)</div>
           <div class="util-sub" id="repair-sub">5s NO DAMAGE REQUIRED</div>
         </div>
-        <div class="util-cost" id="repair-cost">$75</div>
+        <div class="util-cost" id="repair-cost">₵75</div>
       </button>
       <button id="btn-buy-hull" class="util-btn" type="button">
         <div class="util-left">
           <div class="util-name" id="hull-upgrade-name">REINFORCE HULL (+30 MAX)</div>
           <div class="util-sub">SURVIVE BIGGER ASTEROIDS</div>
         </div>
-        <div class="util-cost" id="hull-upgrade-cost">$200</div>
+        <div class="util-cost" id="hull-upgrade-cost">₵200</div>
       </button>
     </div>
 
@@ -249,7 +271,7 @@
       <div id="magnet-pips" class="tool-pips"></div>
       <div class="wc-footer">
         <span id="magnet-stats" class="wc-stats">RANGE: 0px &rarr; 80px</span>
-        <button id="btn-buy-magnet" class="wc-btn buy" type="button">BUY $120</button>
+        <button id="btn-buy-magnet" class="wc-btn buy" type="button">BUY ₵120</button>
       </div>
     </div>
 
@@ -262,13 +284,15 @@
     <div class="shop-header">
       <div>
         <div class="shop-title">CARGO INVENTORY</div>
-        <div id="inv-sub" class="shop-sub">0 / 24 UNITS &bull; EST. $0</div>
+        <div id="inv-sub" class="shop-sub">0 / 24 UNITS &bull; EST. ₵0</div>
       </div>
       <button id="btn-inv-close" class="btn-icon" type="button">&times;</button>
     </div>
     <div class="sp-bar-track inv-bar"><div id="inv-cargo-fill" class="sp-bar-fill cargo" style="width: 0%;"></div></div>
     <div class="shop-section-title">COLLECTED MATERIALS</div>
     <div id="inv-list" class="inv-list"></div>
+    <div id="inv-quantum-title" class="shop-section-title">QUANTUM BAG (0 / 500)</div>
+    <div id="inv-quantum-list" class="inv-list"></div>
     <div class="shop-section-title">PILOT &amp; SHIP SPECS</div>
     <div id="inv-stats" class="inv-stats"></div>
   </aside>
@@ -282,17 +306,55 @@
           <div class="base-title">COMMAND &amp; TRADE TERMINAL</div>
         </div>
         <div class="base-header-right">
-          <div class="base-credits">$<span id="base-money">0</span></div>
+          <div class="base-credits"><svg class="credit-emblem inline" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><line x1="12" y1="2.2" x2="12" y2="21.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/><path d="M17.8 7.4C16.4 5.9 14.4 5.2 12 5.2C7.8 5.2 5 8 5 12C5 16 7.8 18.8 12 18.8C14.4 18.8 16.4 18.1 17.8 16.6" fill="none" stroke="currentColor" stroke-width="3.0" stroke-linecap="square" stroke-linejoin="miter"/></svg><span id="base-money">0</span></div>
           <button id="btn-base-close" class="btn-icon" type="button">&times;</button>
         </div>
       </div>
       <div class="base-tabs">
         <button class="base-tab active" data-tab="market" type="button">MARKET</button>
+        <button class="base-tab" data-tab="missions" type="button">MISSIONS<span id="missions-tab-dot" class="tab-ready-dot hidden"></span></button>
+        <button class="base-tab" data-tab="quantum" type="button">QUANTUM BAG</button>
         <button class="base-tab" data-tab="hangar" type="button">HANGAR</button>
         <button class="base-tab" data-tab="ship" type="button">SHIP &amp; TOOLS</button>
         <button class="base-tab" data-tab="weapons" type="button">WEAPONS</button>
       </div>
       <div id="base-content" class="base-content"></div>
+    </div>
+  </div>
+
+  <!-- PILOT ACCOUNT AUTH MODAL (SIGN UP / LOG IN) -->
+  <div id="auth-modal" class="auth-modal-wrap hidden">
+    <div class="auth-modal">
+      <div class="base-header">
+        <div>
+          <div class="base-tag">CLOUD PILOT DATABASE // SQLITE</div>
+          <div class="base-title">PILOT ACCOUNT</div>
+        </div>
+        <button id="btn-auth-close" class="btn-icon" type="button">&times;</button>
+      </div>
+      <div class="base-tabs">
+        <button id="auth-tab-signup" class="base-tab active" type="button">SIGN UP</button>
+        <button id="auth-tab-login" class="base-tab" type="button">LOG IN</button>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <div id="auth-server-row" class="input-row hidden">
+          <label for="auth-server-input" class="field-label">SERVER URL (CLOUD SAVE)</label>
+          <input id="auth-server-input" class="auth-input" type="text" placeholder="http://kosmobrawl.duckdns.org:3000" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="input-row">
+          <label for="auth-username" class="field-label">PILOT USERNAME (3-16 CHARS)</label>
+          <input id="auth-username" class="auth-input" type="text" maxlength="16" placeholder="e.g. NOVA_7" autocomplete="username" spellcheck="false" required />
+        </div>
+        <div class="input-row">
+          <label for="auth-password" class="field-label">PASSWORD (4+ CHARS)</label>
+          <input id="auth-password" class="auth-input" type="password" maxlength="72" placeholder="ENTER PASSWORD..." autocomplete="current-password" required />
+        </div>
+        <div id="auth-hint" class="auth-hint">Signing up uploads your current local Solo save to your account automatically.</div>
+        <div id="auth-msg" class="auth-msg hidden"></div>
+        <button id="btn-auth-submit" class="btn-launch" type="submit">
+          <span id="btn-auth-submit-text">[ CREATE ACCOUNT ]</span>
+        </button>
+      </form>
     </div>
   </div>
 
@@ -310,7 +372,7 @@
       </div>
       <div class="scan-row">
         <span id="scan-metric-label">VALUE</span>
-        <span id="scan-metric-value">$74</span>
+        <span id="scan-metric-value">₵74</span>
       </div>
     </div>
   </div>
@@ -348,20 +410,26 @@
       </div>
     </div>
     <div id="touch-fire-zone" class="touch-zone touch-right">
-      <div class="fire-pad">AIM &amp; FIRE</div>
+      <div class="fire-pad" id="fire-base">
+        <span class="fire-pad-label">FIRE</span>
+        <div class="fire-knob" id="fire-knob"></div>
+      </div>
     </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/pixi/pixi.min.js"></script>
-  <script src="/shared/config.js"></script>
-  <script src="/js/backdrops.js"></script>
-  <script src="/js/sprites.js"></script>
-  <script src="/js/singleplayerWorld.js"></script>
-  <script src="/js/renderer.js"></script>
-  <script src="/js/controls.js"></script>
-  <script src="/js/music.js"></script>
-  <script src="/js/mobile-env.js"></script>
-  <script src="/js/main.js"></script>
+  <script src="/shared/config.js?v=0.4.2"></script>
+  <script src="/js/backdrops.js?v=0.4.2"></script>
+  <script src="/js/sprites.js?v=0.4.2"></script>
+  <script src="/js/npcs.js?v=0.4.2"></script>
+  <script src="/js/singleplayerWorld.js?v=0.4.2"></script>
+  <script src="/js/renderer.js?v=0.4.2"></script>
+  <script src="/js/controls.js?v=0.4.2"></script>
+  <script src="/js/music.js?v=0.4.2"></script>
+  <script src="/js/sfx.js?v=0.4.2"></script>
+  <script src="/js/mobile-env.js?v=0.4.2"></script>
+  <script src="/js/auth.js?v=0.4.2"></script>
+  <script src="/js/main.js?v=0.4.2"></script>
 </body>
 </html>

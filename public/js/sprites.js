@@ -689,8 +689,52 @@
       station: createStationTexture(),
       portalSwirl: createPortalSwirlTexture(128),
       enemies: {},
-      drops: {}
+      drops: {},
+      anomalies: {}
     };
+
+    const ANOMALY_GRIDS = {
+      prismatic_comet: [
+        '.....AAAA.....',
+        '...AACWWCAA...',
+        '..ACWBBBBWCA..',
+        '.ACWBBWWBBWCA.',
+        'ACWBBBBBBBBWCA',
+        'ACWBBGWWGBBWCA',
+        '.ACWBBBBBBWCA.',
+        '..ACWBBBBWCA..',
+        '...AACWWCAA...',
+        '.....AAAA.....'
+      ],
+      supply_cache: [
+        '..AAAAAAAAAA..',
+        '.ABBBBBBBBBBA.',
+        'ABBYYWWWWYYBBA',
+        'ABBYWWWWWWYBBA',
+        'ABBCCCCCCCCBBA',
+        'ABBYWWWWWWYBBA',
+        'ABBYYWWWWYYBBA',
+        '.ABBBBBBBBBBA.',
+        '..AAAAAAAAAA..'
+      ],
+      loot_raider: [
+        '....AAAAAA....',
+        '..AAYYYYYYAA..',
+        '.AYYWWGGWWYYA.',
+        'AAYGGWWWWGGYAA',
+        '.AYYWWCCWWYYA.',
+        '..AAYYYYYYAA..',
+        '...A..AA..A...'
+      ]
+    };
+    const anomalyPalettes = {
+      prismatic_comet: { A: '#071b26', B: '#2799c4', C: '#5ef2ff', G: '#d64cff', W: '#ffffff' },
+      supply_cache: { A: '#1f1506', B: '#5c6b85', Y: '#ffd23f', C: '#3de68c', W: '#fff8d4' },
+      loot_raider: { A: '#241404', Y: '#ffbd2e', G: '#d47c0f', C: '#5ef2ff', W: '#ffffff' }
+    };
+    for (const [id, grid] of Object.entries(ANOMALY_GRIDS)) {
+      atlas.anomalies[id] = textureFromPixelGrid(grid, anomalyPalettes[id], 3);
+    }
 
     const enemyPalettes = {
       harvester_beetle: { A: '#1a0f08', B: '#b8682e', C: '#ffad5e', D: '#6b3614', G: '#ffd23f', H: '#fff0a8' },
@@ -753,6 +797,18 @@
       }
     }
 
+    // Reserve entries & Hangar preview URLs for custom PNG ships (loaded asynchronously via loadCustomSprites)
+    const spShips = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) || {};
+    for (const ship of Object.values(spShips)) {
+      if (!ship.spriteUrl) continue;
+      atlas.shipClasses[ship.id] = {};
+      atlas.shipPreviewUrls[ship.id] = {};
+      for (const c of CONFIG.SHIP.COLORS) {
+        atlas.shipClasses[ship.id][c.id] = atlas.ships[c.id];
+        atlas.shipPreviewUrls[ship.id][c.id] = ship.spriteUrl;
+      }
+    }
+
     for (const m of Object.values(CONFIG.MINERALS)) {
       atlas.minerals[m.id] = MINERAL_GRIDS.map((grid) =>
         textureFromPixelGrid(grid, {
@@ -776,5 +832,37 @@
     return atlas;
   }
 
-  window.KosmoSprites = { createSpriteAtlas };
+  async function loadCustomSprites(atlas, CONFIG) {
+    const spShips = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) || {};
+    const jobs = [];
+
+    for (const ship of Object.values(spShips)) {
+      if (!ship.spriteUrl) continue;
+      jobs.push(new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const tex = PIXI.Texture.from(img);
+            if (tex.source) {
+              tex.source.scaleMode = 'linear';
+              if (tex.source.style && tex.source.style.update) tex.source.style.update();
+            }
+            if (!atlas.shipClasses[ship.id]) atlas.shipClasses[ship.id] = {};
+            for (const c of CONFIG.SHIP.COLORS) {
+              atlas.shipClasses[ship.id][c.id] = tex;
+            }
+          } catch (_) {
+            // keep fallback texture
+          }
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = ship.spriteUrl;
+      }));
+    }
+
+    await Promise.all(jobs);
+  }
+
+  window.KosmoSprites = { createSpriteAtlas, loadCustomSprites };
 })();
