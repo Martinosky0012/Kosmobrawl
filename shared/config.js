@@ -377,14 +377,19 @@
         },
         singularity: {
           id: 'singularity',
-          name: 'MK-V Void Dreadnought',
+          name: 'MK-V Hammerhead Dreadnought',
           price: 10500,
           baseHp: 460,
           speedMult: 1.42,
           baseShield: 360,
           baseShieldRegen: 24,
-          scale: 1.48,
-          desc: 'Apex antimatter flagship with top-tier speed, hull, and shielding.'
+          scale: 0.62,
+          shieldRadius: 54,
+          muzzleOffset: 56,
+          exhaustOffset: 52,
+          exhaustLanes: [-26, -9, 9, 26],
+          spriteUrl: '/assets/ships/mk5_dreadnought.png',
+          desc: 'Apex battleship: hammerhead command bridge, broadside turret batteries, and quad heavy thrusters.'
         }
       },
       UPGRADES: {
@@ -617,6 +622,47 @@
           drops: ['void_crystal'],
           color: '#df6bff',
           colorInt: 0xdf6bff
+        },
+        aegis_probe: {
+          id: 'aegis_probe',
+          name: 'Aegis Probe',
+          behavior: 'hostile',
+          melee: true,
+          radius: 24,
+          baseHp: 170,
+          hpPerLv: 48,
+          baseSpeed: 92,
+          chaseSpeed: 168,
+          aggroRadius: 440,
+          attackRange: 0,
+          baseDamage: 16,
+          dmgPerLv: 5,
+          fireRateMs: 0,
+          projSpeed: 0,
+          projColor: '#5ef2ff',
+          projColorInt: 0x5ef2ff,
+          xpBase: 95,
+          xpPerLv: 28,
+          drops: ['aegis_alloy'],
+          color: '#ffc35e',
+          colorInt: 0xffc35e,
+          spriteUrl: '/assets/enemies/aegis_probe_core.png',
+          bladeSpriteUrl: '/assets/enemies/aegis_probe_blade.png',
+          blades: {
+            count: 3,
+            idleRadius: 40,
+            attackRadius: 112,
+            shieldRadius: 28,
+            engageRange: 210,
+            spinIdle: 1.6,
+            spinAttack: 4.2,
+            spinShield: 6.5,
+            hitRadius: 15,
+            hitCooldownMs: 650,
+            shieldRange: 360,
+            shieldDurationMs: 2200,
+            shieldDamageMult: 0.12
+          }
         }
       },
       STATION_NPCS: {
@@ -721,9 +767,10 @@
             { type: 'diamond', weight: 24 }
           ],
           enemies: [
-            { type: 'circuit_mite', weight: 26 },
-            { type: 'turret_crawler', weight: 34 },
-            { type: 'titan_sentinel', weight: 40 }
+            { type: 'circuit_mite', weight: 20 },
+            { type: 'turret_crawler', weight: 26 },
+            { type: 'titan_sentinel', weight: 32 },
+            { type: 'aegis_probe', weight: 22 }
           ],
           enemyLevelRange: [6, 8],
           wardenType: 'titan_sentinel',
@@ -747,9 +794,10 @@
             { type: 'antimatter', weight: 26 }
           ],
           enemies: [
-            { type: 'harvester_beetle', weight: 20 },
-            { type: 'titan_sentinel', weight: 36 },
-            { type: 'void_wraith', weight: 44 }
+            { type: 'harvester_beetle', weight: 16 },
+            { type: 'titan_sentinel', weight: 28 },
+            { type: 'void_wraith', weight: 38 },
+            { type: 'aegis_probe', weight: 18 }
           ],
           enemyLevelRange: [9, 12],
           wardenType: 'void_wraith',

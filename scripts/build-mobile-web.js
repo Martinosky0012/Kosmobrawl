@@ -99,7 +99,11 @@ const required = [
   'js/music.js',
   'js/sfx.js',
   'js/auth.js',
-  'js/main.js'
+  'js/main.js',
+  'assets/ships/orbital_falcon.png',
+  'assets/ships/mk5_dreadnought.png',
+  'assets/enemies/aegis_probe_core.png',
+  'assets/enemies/aegis_probe_blade.png'
 ];
 for (const rel of required) {
   const full = path.join(WWW_DIR, rel);

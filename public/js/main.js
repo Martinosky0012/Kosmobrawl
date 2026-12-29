@@ -102,6 +102,11 @@
     magnetPips: document.getElementById('magnet-pips'),
     magnetStats: document.getElementById('magnet-stats'),
     btnBuyMagnet: document.getElementById('btn-buy-magnet'),
+    shieldRegenBadge: document.getElementById('shield-regen-badge'),
+    shieldRegenPips: document.getElementById('shield-regen-pips'),
+    shieldRegenStats: document.getElementById('shield-regen-stats'),
+    btnBuyShieldRegen: document.getElementById('btn-buy-shield-regen'),
+    shopShipList: document.getElementById('shop-ship-list'),
 
     inventoryDrawer: document.getElementById('inventory-drawer'),
     btnInvClose: document.getElementById('btn-inv-close'),
@@ -882,7 +887,7 @@
   function applyModeHudChrome() {
     const isSp = gameMode === 'sp';
     ui.spStatusBars.classList.toggle('hidden', !isSp);
-    ui.spShieldWrap.classList.toggle('hidden', !isSp);
+    ui.spShieldWrap.classList.remove('hidden');
     ui.spSectorPanel.classList.toggle('hidden', !isSp);
     ui.hudBoard.classList.toggle('hidden', isSp);
     ui.btnShield.classList.toggle('hidden', isSp);
@@ -1078,6 +1083,16 @@
     });
   });
 
+  if (ui.btnBuyShieldRegen) {
+    ui.btnBuyShieldRegen.addEventListener('click', () => {
+      socket.emit('buyShieldRegen', (res) => {
+        if (res && !res.ok && res.reason) {
+          pushFeedMessage(`SHIELD REGEN: ${res.reason.toUpperCase()}`, 'danger');
+        }
+      });
+    });
+  }
+
   function pushFeedMessage(text, tone = '') {
     const el = document.createElement('div');
     el.className = `feed-msg ${tone}`;
@@ -1199,9 +1214,16 @@
     const magLevels = CONFIG.TOOLS.magnet.levels;
     const nextMag = magLevels[(self.magnetLevel || 0) + 1];
     const canAffordMagnet = Boolean(nextMag && self.money >= nextMag.price);
+    const srLevels = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.UPGRADES && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen.levels) || [];
+    const nextSr = srLevels[(self.shieldRegenLevel || 0) + 1];
+    const canAffordShieldRegen = Boolean(nextSr && self.money >= nextSr.price);
+    const ownedShips = self.ownedShips || ['scout'];
+    const canAffordShip = Object.values((CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) || {}).some(
+      (s) => !ownedShips.includes(s.id) && self.money >= s.price
+    );
     const sp = snapshot.singleplayer;
     const hasCargoToSell = Boolean(sp && sp.cargoUsed > 0);
-    ui.shopDot.classList.toggle('hidden', !(canAffordWeapon || canAffordMagnet || (sp && sp.nearStation && hasCargoToSell)));
+    ui.shopDot.classList.toggle('hidden', !(canAffordWeapon || canAffordMagnet || canAffordShieldRegen || canAffordShip || (sp && sp.nearStation && hasCargoToSell)));
 
     if (sp) {
       updateSoloHud(snapshot);
@@ -1211,6 +1233,17 @@
       }
     } else {
       updateShieldHud(self);
+      if (ui.spShieldWrap && self.maxShield > 0) {
+        ui.spShieldWrap.classList.remove('hidden');
+        const shPct = Math.max(0, Math.min(100, ((self.shield || 0) / Math.max(1, self.maxShield)) * 100));
+        const waitTxt = self.shieldRegenDelayMs > 0 && self.shield < self.maxShield
+          ? `${(self.shieldRegenDelayMs / 1000).toFixed(1)}s`
+          : `+${self.shieldRegenPerSec || 0}/s`;
+        ui.hudShieldText.textContent = `${self.shield || 0} / ${self.maxShield} • ${waitTxt}`;
+        ui.hudShieldFill.style.width = `${shPct}%`;
+        ui.hudShieldFill.classList.toggle('recharging', (self.shield || 0) < self.maxShield && (self.shieldRegenDelayMs || 0) <= 0);
+        ui.hudShieldFill.classList.toggle('broken', (self.shield || 0) <= 0);
+      }
     }
 
     updateHealHud(self);
@@ -1461,11 +1494,89 @@
       ui.btnBuyMagnet.disabled = self.money < nextMag.price;
     }
 
+    // Tools: Shield Regenerator (Online Ships)
+    if (ui.shieldRegenBadge && ui.btnBuyShieldRegen) {
+      const srLevels = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.UPGRADES && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen.levels) || [];
+      const maxSrLv = Math.max(0, srLevels.length - 1);
+      const srLv = self.shieldRegenLevel || 0;
+      const curShip = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS && CONFIG.SINGLEPLAYER.SHIPS[self.shipId || 'scout']) || { baseShieldRegen: 3 };
+      const curLvlObj = srLevels[srLv] || { mult: 1, flatBonus: 0 };
+      const nextSr = srLevels[srLv + 1];
+      const curRate = Math.round((curShip.baseShieldRegen || 0) * curLvlObj.mult + curLvlObj.flatBonus);
+
+      ui.shieldRegenBadge.textContent = `LV.${srLv} / ${maxSrLv}`;
+      ui.shieldRegenPips.innerHTML = '';
+      for (let i = 1; i <= maxSrLv; i++) {
+        const pip = document.createElement('span');
+        pip.className = `tool-pip${i <= srLv ? ' filled' : ''}`;
+        ui.shieldRegenPips.appendChild(pip);
+      }
+
+      if (!nextSr) {
+        ui.shieldRegenStats.textContent = `+${curRate}/s (MAX)`;
+        ui.btnBuyShieldRegen.textContent = 'MAXED';
+        ui.btnBuyShieldRegen.className = 'wc-btn equipped';
+        ui.btnBuyShieldRegen.disabled = true;
+      } else {
+        const nextRate = Math.round((curShip.baseShieldRegen || 0) * nextSr.mult + nextSr.flatBonus);
+        ui.shieldRegenStats.textContent = `+${curRate}/s → +${nextRate}/s`;
+        ui.btnBuyShieldRegen.textContent = srLv === 0 ? `BUY ${CRED}${nextSr.price}` : `UPGRADE ${CRED}${nextSr.price}`;
+        ui.btnBuyShieldRegen.className = 'wc-btn buy';
+        ui.btnBuyShieldRegen.disabled = self.money < nextSr.price;
+      }
+    }
+
     const order = getWeaponOrder();
     const lvSig = order.map((w) => (self.weaponLevels && self.weaponLevels[w.id]) || 1).join(',');
-    const key = `${self.money}|${self.weapon}|${self.ownedWeapons.join(',')}|${lvSig}`;
+    const ownedShips = self.ownedShips || ['scout'];
+    const key = `${self.money}|${self.weapon}|${self.ownedWeapons.join(',')}|${lvSig}|${self.shipId || 'scout'}|${ownedShips.join(',')}`;
     if (!force && key === lastShopKey) return;
     lastShopKey = key;
+
+    // Spaceships (Hangar) — buy & upgrade ships mid-game!
+    if (ui.shopShipList && CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) {
+      ui.shopShipList.innerHTML = '';
+      const ships = Object.values(CONFIG.SINGLEPLAYER.SHIPS);
+      const previews = (renderer.atlas && renderer.atlas.shipPreviewUrls) || {};
+      const colorId = self.colorId || selectedColorId || 'ember';
+      for (const s of ships) {
+        const owned = ownedShips.includes(s.id);
+        const equipped = (self.shipId || 'scout') === s.id;
+        const previewUrl = (previews[s.id] && previews[s.id][colorId]) || s.spriteUrl || '';
+        const card = document.createElement('div');
+        card.className = `hangar-card${equipped ? ' equipped' : ''}`;
+        card.innerHTML = `
+          <div class="hangar-top">
+            <div class="hangar-preview">${previewUrl ? `<img src="${previewUrl}" alt="${escapeHtml(s.name)}" />` : ''}</div>
+            <div class="hangar-meta">
+              <div class="wc-top">
+                <span class="wc-name">${escapeHtml(s.name.toUpperCase())}</span>
+                <span class="wc-price">${owned ? (equipped ? 'ACTIVE' : 'OWNED') : CRED + s.price}</span>
+              </div>
+              <div class="wc-desc">${escapeHtml(s.desc)}</div>
+            </div>
+          </div>
+          <div class="hangar-stats">
+            <div class="hangar-stat"><span>HP</span><strong>${s.baseHp}</strong></div>
+            <div class="hangar-stat"><span>SPD</span><strong>${Math.round(s.speedMult * 100)}%</strong></div>
+            <div class="hangar-stat"><span>SHD</span><strong>${s.baseShield}</strong></div>
+            <div class="hangar-stat"><span>REG</span><strong>+${s.baseShieldRegen}/s</strong></div>
+          </div>
+          <div class="wc-footer">
+            <span class="wc-stats">${equipped ? 'CURRENTLY PILOTING' : (owned ? 'SWITCH MID-GAME' : `COST: ${CRED}${s.price}`)}</span>
+            <button class="wc-btn ${equipped ? 'equipped' : owned ? '' : 'buy'}" type="button" ${(!owned && self.money < s.price) || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY ${CRED}${s.price}`}</button>
+          </div>
+        `;
+        card.querySelector('button').addEventListener('click', () => {
+          socket.emit('buyShip', s.id, (res) => {
+            if (res && !res.ok && res.reason) {
+              pushFeedMessage(`SHIP: ${res.reason.toUpperCase()}`, 'danger');
+            }
+          });
+        });
+        ui.shopShipList.appendChild(card);
+      }
+    }
 
     ui.weaponList.innerHTML = '';
     order.forEach((w, idx) => {

@@ -913,15 +913,61 @@
           label.y = -(e.radius + 16);
 
           const hpBar = new PIXI.Graphics();
-          container.addChild(aura, statusRing, sprite, hpBar, label);
+          const shieldDome = new PIXI.Graphics();
+          shieldDome.visible = false;
+
+          const bladesGroup = new PIXI.Container();
+          const bladeSprites = [];
+          const eDef = this.CONFIG.SINGLEPLAYER && this.CONFIG.SINGLEPLAYER.ENEMIES && this.CONFIG.SINGLEPLAYER.ENEMIES[e.type];
+          if (eDef && eDef.blades) {
+            const bladeTex = (this.atlas.enemyBlades && this.atlas.enemyBlades[e.type]) || this.atlas.pixel;
+            const count = eDef.blades.count || 3;
+            for (let i = 0; i < count; i++) {
+              const bs = new PIXI.Sprite(bladeTex);
+              bs.anchor.set(0.5);
+              const bScale = (e.isWarden ? 0.56 : 0.42);
+              bs.scale.set(bScale);
+              bladesGroup.addChild(bs);
+              bladeSprites.push(bs);
+            }
+          }
+
+          container.addChild(aura, statusRing, sprite, bladesGroup, shieldDome, hpBar, label);
           this.layers.enemies.addChild(container);
-          node = { container, aura, statusRing, sprite, hpBar, label, lastHp: -1, lastHostile: null };
+          node = { container, aura, statusRing, sprite, bladesGroup, bladeSprites, shieldDome, hpBar, label, lastHp: -1, lastHostile: null, lastBladeMode: null };
           this.enemyNodes.set(e.id, node);
         }
 
         node.container.x = lerp(node.container.x, e.x, smooth);
         node.container.y = lerp(node.container.y, e.y, smooth);
         node.sprite.rotation = Math.sin(this.elapsed * 2 + e.id) * 0.14;
+
+        // Animate orbiting blades & defensive shield ring for Aegis Probe
+        if (node.bladeSprites && node.bladeSprites.length > 0) {
+          const count = node.bladeSprites.length;
+          const bAngle = e.bladeAngle || 0;
+          const bRad = e.bladeRadius || 40;
+          for (let i = 0; i < count; i++) {
+            const ang = bAngle + (i * Math.PI * 2) / count;
+            const bs = node.bladeSprites[i];
+            bs.x = Math.cos(ang) * bRad;
+            bs.y = Math.sin(ang) * bRad;
+            bs.rotation = ang + Math.PI;
+          }
+          const isShielded = e.bladeMode === 'shield';
+          node.shieldDome.visible = isShielded;
+          if (node.lastBladeMode !== e.bladeMode) {
+            node.lastBladeMode = e.bladeMode;
+            node.shieldDome.clear();
+            if (isShielded) {
+              node.shieldDome.circle(0, 0, e.radius + 14).fill({ color: 0x5ef2ff, alpha: 0.16 });
+              node.shieldDome.circle(0, 0, e.radius + 14).stroke({ width: 2.5, color: 0x5ef2ff, alpha: 0.85 });
+            }
+          }
+          if (isShielded) {
+            node.shieldDome.alpha = 0.78 + Math.sin(this.elapsed * 18) * 0.2;
+          }
+        }
 
         const isHostile = e.behavior === 'hostile' || e.provoked;
         if (node.lastHostile !== isHostile) {
@@ -1421,23 +1467,27 @@
 
         // Thruster exhaust sparks when moving fast
         const speed = Math.hypot(p.vx, p.vy);
-        if (speed > 65 && Math.random() < (p.shipId === 'falcon' ? 0.85 : 0.55)) {
+        const hasMultiThrusters = p.shipId === 'falcon' || (Array.isArray(p.shipExhaustLanes) && p.shipExhaustLanes.length > 0);
+        if (speed > 65 && Math.random() < (hasMultiThrusters ? 0.88 : 0.55)) {
           const backDist = p.shipExhaustOffset || 19;
           const rot = node.sprite.rotation;
           const backX = node.container.x - Math.cos(rot) * backDist;
           const backY = node.container.y - Math.sin(rot) * backDist;
-          if (p.shipId === 'falcon') {
+          if (hasMultiThrusters) {
             const perpX = -Math.sin(rot);
             const perpY = Math.cos(rot);
-            const lane = (Math.floor(Math.random() * 3) - 1) * 5.5;
-            const sparkCol = lane === 0 ? 0xff9f43 : (Math.random() > 0.35 ? 0x5ef2ff : 0xffd23f);
+            const lanes = Array.isArray(p.shipExhaustLanes) && p.shipExhaustLanes.length > 0
+              ? p.shipExhaustLanes
+              : [-5.5, 0, 5.5];
+            const lane = lanes[Math.floor(Math.random() * lanes.length)];
+            const sparkCol = Math.abs(lane) < 10 ? 0xff9f43 : (Math.random() > 0.35 ? 0x5ef2ff : 0xffd23f);
             this.spawnParticle({
               x: backX + perpX * lane,
               y: backY + perpY * lane,
               vx: -Math.cos(rot) * (95 + Math.random() * 75),
               vy: -Math.sin(rot) * (95 + Math.random() * 75),
               color: sparkCol,
-              scale: lane === 0 ? 1.05 : 0.82,
+              scale: Math.abs(lane) < 10 ? 1.08 : 0.86,
               life: 0.25,
               back: true
             });

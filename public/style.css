@@ -2232,6 +2232,36 @@ html, body {
   color: #e6f4ff;
 }
 
+.shop-ship-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-ship-list .hangar-card {
+  padding: 9px;
+  gap: 6px;
+}
+
+.shop-ship-list .hangar-preview {
+  width: 60px;
+  height: 46px;
+}
+
+.shop-ship-list .hangar-preview img {
+  max-width: 54px;
+  max-height: 40px;
+}
+
+.shop-ship-list .wc-name {
+  font-size: 9px;
+}
+
+.shop-ship-list .wc-desc {
+  font-size: 11px;
+  line-height: 1.25;
+}
+
 /* ==================== V0.3.2 ANDROID & LANDSCAPE MOBILE ==================== */
 #server-url-input {
   width: 100%;

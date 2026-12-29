@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=0.4.2" />
+  <link rel="stylesheet" href="/style.css?v=0.5.0" />
 </head>
 <body>
   <!-- Fullscreen PixiJS Dark-Space Viewport -->
@@ -275,6 +275,22 @@
       </div>
     </div>
 
+    <div class="tool-card">
+      <div class="wc-top">
+        <span class="wc-name">SHIELD REGENERATOR</span>
+        <span id="shield-regen-badge" class="tool-badge">LV.0 / 5</span>
+      </div>
+      <div class="wc-desc">Boosts automatic energy shield regeneration per second.</div>
+      <div id="shield-regen-pips" class="tool-pips"></div>
+      <div class="wc-footer">
+        <span id="shield-regen-stats" class="wc-stats">+3/s &rarr; +8/s</span>
+        <button id="btn-buy-shield-regen" class="wc-btn buy" type="button">BUY ₵220</button>
+      </div>
+    </div>
+
+    <div class="shop-section-title">SPACESHIPS (HANGAR)</div>
+    <div id="shop-ship-list" class="shop-ship-list"></div>
+
     <div class="shop-section-title">WEAPONS</div>
     <div id="weapon-list" class="weapon-list"></div>
   </aside>
@@ -419,17 +435,17 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/pixi/pixi.min.js"></script>
-  <script src="/shared/config.js?v=0.4.2"></script>
-  <script src="/js/backdrops.js?v=0.4.2"></script>
-  <script src="/js/sprites.js?v=0.4.2"></script>
-  <script src="/js/npcs.js?v=0.4.2"></script>
-  <script src="/js/singleplayerWorld.js?v=0.4.2"></script>
-  <script src="/js/renderer.js?v=0.4.2"></script>
-  <script src="/js/controls.js?v=0.4.2"></script>
-  <script src="/js/music.js?v=0.4.2"></script>
-  <script src="/js/sfx.js?v=0.4.2"></script>
-  <script src="/js/mobile-env.js?v=0.4.2"></script>
-  <script src="/js/auth.js?v=0.4.2"></script>
-  <script src="/js/main.js?v=0.4.2"></script>
+  <script src="/shared/config.js?v=0.5.0"></script>
+  <script src="/js/backdrops.js?v=0.5.0"></script>
+  <script src="/js/sprites.js?v=0.5.0"></script>
+  <script src="/js/npcs.js?v=0.5.0"></script>
+  <script src="/js/singleplayerWorld.js?v=0.5.0"></script>
+  <script src="/js/renderer.js?v=0.5.0"></script>
+  <script src="/js/controls.js?v=0.5.0"></script>
+  <script src="/js/music.js?v=0.5.0"></script>
+  <script src="/js/sfx.js?v=0.5.0"></script>
+  <script src="/js/mobile-env.js?v=0.5.0"></script>
+  <script src="/js/auth.js?v=0.5.0"></script>
+  <script src="/js/main.js?v=0.5.0"></script>
 </body>
 </html>

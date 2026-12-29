@@ -689,6 +689,7 @@
       station: createStationTexture(),
       portalSwirl: createPortalSwirlTexture(128),
       enemies: {},
+      enemyBlades: {},
       drops: {},
       anomalies: {}
     };
@@ -834,31 +835,49 @@
 
   async function loadCustomSprites(atlas, CONFIG) {
     const spShips = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) || {};
+    const spEnemies = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.ENEMIES) || {};
     const jobs = [];
+
+    const loadPng = (url, onTex) => new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const tex = PIXI.Texture.from(img);
+          if (tex.source) {
+            tex.source.scaleMode = 'linear';
+            if (tex.source.style && tex.source.style.update) tex.source.style.update();
+          }
+          onTex(tex);
+        } catch (_) {
+          // keep fallback texture
+        }
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = url;
+    });
 
     for (const ship of Object.values(spShips)) {
       if (!ship.spriteUrl) continue;
-      jobs.push(new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          try {
-            const tex = PIXI.Texture.from(img);
-            if (tex.source) {
-              tex.source.scaleMode = 'linear';
-              if (tex.source.style && tex.source.style.update) tex.source.style.update();
-            }
-            if (!atlas.shipClasses[ship.id]) atlas.shipClasses[ship.id] = {};
-            for (const c of CONFIG.SHIP.COLORS) {
-              atlas.shipClasses[ship.id][c.id] = tex;
-            }
-          } catch (_) {
-            // keep fallback texture
-          }
-          resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = ship.spriteUrl;
+      jobs.push(loadPng(ship.spriteUrl, (tex) => {
+        if (!atlas.shipClasses[ship.id]) atlas.shipClasses[ship.id] = {};
+        for (const c of CONFIG.SHIP.COLORS) {
+          atlas.shipClasses[ship.id][c.id] = tex;
+        }
       }));
+    }
+
+    for (const enemy of Object.values(spEnemies)) {
+      if (enemy.spriteUrl) {
+        jobs.push(loadPng(enemy.spriteUrl, (tex) => {
+          atlas.enemies[enemy.id] = tex;
+        }));
+      }
+      if (enemy.bladeSpriteUrl) {
+        jobs.push(loadPng(enemy.bladeSpriteUrl, (tex) => {
+          atlas.enemyBlades[enemy.id] = tex;
+        }));
+      }
     }
 
     await Promise.all(jobs);

@@ -154,6 +154,33 @@ class GameWorld {
     return asteroid;
   }
 
+  getShipDef(shipId = 'scout') {
+    const ships = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) || {};
+    return ships[shipId] || ships.scout || {
+      id: 'scout',
+      name: 'MK-I Star Scout',
+      price: 0,
+      baseHp: CONFIG.SHIP.BASE_MAX_HP,
+      speedMult: 1.0,
+      baseShield: 30,
+      baseShieldRegen: 3,
+      scale: 1.18
+    };
+  }
+
+  getShipMaxHp(shipId, hullLevel = 0) {
+    const ship = this.getShipDef(shipId);
+    return ship.baseHp + (hullLevel || 0) * CONFIG.SHIP.HP_UPGRADE_STEP;
+  }
+
+  getShieldRegenPerSec(player) {
+    if (!player) return 0;
+    const ship = this.getShipDef(player.shipId);
+    const levels = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.UPGRADES && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen.levels) || [{ flatBonus: 0, mult: 1 }];
+    const lvl = levels[player.shieldRegenLevel || 0] || levels[0];
+    return Math.round((ship.baseShieldRegen || 0) * lvl.mult + lvl.flatBonus);
+  }
+
   addPlayer(id, { name, colorId, isBot = false } = {}) {
     const cleanName = String(name || 'PILOT')
       .replace(/[^\w\s\-]/g, '')
@@ -165,11 +192,14 @@ class GameWorld {
 
     const spawn = this.findSafeSpawn();
     const now = Date.now();
+    const starterShip = this.getShipDef('scout');
 
     const player = {
       id,
       name: cleanName,
       colorId: validColor.id,
+      shipId: starterShip.id,
+      ownedShips: [starterShip.id],
       isBot,
       alive: true,
       x: spawn.x,
@@ -177,8 +207,12 @@ class GameWorld {
       vx: 0,
       vy: 0,
       angle: rand(0, Math.PI * 2),
-      hp: CONFIG.SHIP.BASE_MAX_HP,
-      maxHp: CONFIG.SHIP.BASE_MAX_HP,
+      hp: starterShip.baseHp,
+      maxHp: starterShip.baseHp,
+      shield: starterShip.baseShield || 0,
+      maxShield: starterShip.baseShield || 0,
+      shieldRegenLevel: 0,
+      lastShieldHitAt: 0,
       hullLevel: 0,
       magnetLevel: 0,
       repairCount: 0,
@@ -378,6 +412,80 @@ class GameWorld {
     return { ok: true, magnetLevel: p.magnetLevel, money: p.money };
   }
 
+  buyShip(playerId, shipId) {
+    const p = this.players.get(playerId);
+    const ships = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIPS) || {};
+    const ship = ships[shipId];
+    if (!p || !p.alive || !ship) return { ok: false, reason: 'Invalid ship class' };
+    if (!Array.isArray(p.ownedShips)) p.ownedShips = ['scout'];
+
+    if (p.ownedShips.includes(shipId)) {
+      const oldMax = p.maxHp || 1;
+      const hpRatio = Math.min(1, p.hp / oldMax);
+      p.shipId = shipId;
+      p.maxHp = this.getShipMaxHp(shipId, p.hullLevel);
+      p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * hpRatio)));
+      p.maxShield = ship.baseShield || 0;
+      p.shield = p.maxShield;
+      this.pushEvent({
+        type: 'spShipEquip',
+        playerId: p.id,
+        label: ship.name.toUpperCase(),
+        x: Math.round(p.x),
+        y: Math.round(p.y)
+      });
+      return { ok: true, equipped: shipId, money: p.money };
+    }
+
+    if (p.money < ship.price) {
+      return { ok: false, reason: `Need ₵${ship.price}` };
+    }
+
+    p.money -= ship.price;
+    p.totalSpent = (p.totalSpent || 0) + ship.price;
+    p.ownedShips.push(shipId);
+    p.shipId = shipId;
+    p.maxHp = this.getShipMaxHp(shipId, p.hullLevel);
+    p.hp = p.maxHp;
+    p.maxShield = ship.baseShield || 0;
+    p.shield = p.maxShield;
+    this.pushEvent({
+      type: 'spShipEquip',
+      playerId: p.id,
+      label: ship.name.toUpperCase(),
+      x: Math.round(p.x),
+      y: Math.round(p.y)
+    });
+    return { ok: true, bought: shipId, equipped: shipId, money: p.money };
+  }
+
+  buyShieldRegenUpgrade(playerId) {
+    const p = this.players.get(playerId);
+    if (!p || !p.alive) return { ok: false, reason: 'Not alive' };
+    const levels = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.UPGRADES && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen && CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen.levels) || [];
+    const curLv = p.shieldRegenLevel || 0;
+    if (curLv + 1 >= levels.length) {
+      return { ok: false, reason: 'Shield Regen already maxed' };
+    }
+    const next = levels[curLv + 1];
+    if (p.money < next.price) {
+      return { ok: false, reason: 'Not enough credits' };
+    }
+
+    p.money -= next.price;
+    p.totalSpent = (p.totalSpent || 0) + next.price;
+    p.shieldRegenLevel = curLv + 1;
+    this.pushEvent({
+      type: 'spUpgrade',
+      playerId: p.id,
+      label: 'SHIELD REGEN',
+      level: p.shieldRegenLevel,
+      x: Math.round(p.x),
+      y: Math.round(p.y)
+    });
+    return { ok: true, shieldRegenLevel: p.shieldRegenLevel, money: p.money };
+  }
+
   getPlayerNetWorth(player) {
     if (!player) return 0;
     return Math.round((player.money || 0) + (player.totalSpent || 0));
@@ -471,13 +579,20 @@ class GameWorld {
         // Respawn bot after short pause
         if (now > (bot.respawnAt || 0)) {
           const spawn = this.findSafeSpawn();
+          const starterShip = this.getShipDef('scout');
           bot.alive = true;
           bot.x = spawn.x;
           bot.y = spawn.y;
           bot.vx = 0;
           bot.vy = 0;
-          bot.hp = CONFIG.SHIP.BASE_MAX_HP;
-          bot.maxHp = CONFIG.SHIP.BASE_MAX_HP;
+          bot.shipId = starterShip.id;
+          bot.ownedShips = [starterShip.id];
+          bot.hp = starterShip.baseHp;
+          bot.maxHp = starterShip.baseHp;
+          bot.shield = starterShip.baseShield || 0;
+          bot.maxShield = starterShip.baseShield || 0;
+          bot.shieldRegenLevel = 0;
+          bot.lastShieldHitAt = 0;
           bot.hullLevel = 0;
           bot.magnetLevel = 0;
           bot.repairCount = 0;
@@ -494,14 +609,18 @@ class GameWorld {
         continue;
       }
 
-      // Simple bot economy upgrades
+      // Simple bot economy upgrades (weapons + ships!)
       if (bot.magnetLevel === 0 && bot.money >= 150) {
         this.buyMagnetUpgrade(bot.id);
+      } else if (bot.money >= 1250 && !bot.ownedShips.includes('falcon')) {
+        this.buyShip(bot.id, 'falcon');
+      } else if (bot.money >= 700 && !bot.ownedShips.includes('interceptor')) {
+        this.buyShip(bot.id, 'interceptor');
       } else if (bot.money >= 650 && !bot.ownedWeapons.includes('scatter')) {
         this.buyWeapon(bot.id, 'scatter');
       } else if (bot.money >= 280 && !bot.ownedWeapons.includes('twin')) {
         this.buyWeapon(bot.id, 'twin');
-      } else if (bot.hp < 50 && bot.money >= this.getRepairStats(bot).cost) {
+      } else if (bot.hp < bot.maxHp * 0.45 && bot.money >= this.getRepairStats(bot).cost) {
         this.buyRepair(bot.id);
       }
 
@@ -616,15 +735,20 @@ class GameWorld {
         ay /= mag;
       }
 
-      p.vx += ax * CONFIG.SHIP.ACCEL * dt;
-      p.vy += ay * CONFIG.SHIP.ACCEL * dt;
+      const ship = this.getShipDef(p.shipId);
+      const speedMult = ship.speedMult || 1;
+      const accel = CONFIG.SHIP.ACCEL * speedMult;
+      const maxSpeed = CONFIG.SHIP.MAX_SPEED * speedMult;
+
+      p.vx += ax * accel * dt;
+      p.vy += ay * accel * dt;
       p.vx *= dragFactor;
       p.vy *= dragFactor;
 
       const speed = Math.hypot(p.vx, p.vy);
-      if (speed > CONFIG.SHIP.MAX_SPEED) {
-        p.vx = (p.vx / speed) * CONFIG.SHIP.MAX_SPEED;
-        p.vy = (p.vy / speed) * CONFIG.SHIP.MAX_SPEED;
+      if (speed > maxSpeed) {
+        p.vx = (p.vx / speed) * maxSpeed;
+        p.vy = (p.vy / speed) * maxSpeed;
       }
 
       p.x += p.vx * dt;
@@ -636,6 +760,12 @@ class GameWorld {
       if (p.x > W - r) { p.x = W - r; p.vx = -Math.abs(p.vx) * 0.4; }
       if (p.y < r) { p.y = r; p.vy = Math.abs(p.vy) * 0.4; }
       if (p.y > H - r) { p.y = H - r; p.vy = -Math.abs(p.vy) * 0.4; }
+
+      // Passive ship energy shield auto-regeneration
+      const regenDelay = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIELD && CONFIG.SINGLEPLAYER.SHIELD.REGEN_DELAY_MS) || 2200;
+      if (p.maxShield > 0 && p.shield < p.maxShield && now - (p.lastShieldHitAt || 0) >= regenDelay) {
+        p.shield = Math.min(p.maxShield, p.shield + this.getShieldRegenPerSec(p) * dt);
+      }
 
       // Weapon firing (disabled while Nebula Farm Shield is active)
       if (p.input.firing && now >= p.shieldActiveUntil) {
@@ -655,7 +785,8 @@ class GameWorld {
     const sin = Math.sin(player.angle);
     const perpX = -sin;
     const perpY = cos;
-    const muzzleDist = CONFIG.SHIP.RADIUS + 8;
+    const ship = this.getShipDef(player.shipId);
+    const muzzleDist = ship.muzzleOffset || (CONFIG.SHIP.RADIUS + 8);
 
     for (let i = 0; i < pellets; i++) {
       let spreadOffset = 0;
@@ -814,13 +945,27 @@ class GameWorld {
             continue;
           }
 
-          if (p.hp <= sizeDef.impactDamage) {
+          const totalEffectiveHp = p.hp + (p.shield || 0);
+          if (totalEffectiveHp <= sizeDef.impactDamage) {
             // Lethal collision!
             this.killPlayer(p, null, `Crushed by ${sizeDef.label} Asteroid`);
           } else {
-            // Survives impact -> takes damage, bounced away, AND drains capped credits (spilling half as salvageable minerals!)
-            p.hp -= sizeDef.impactDamage;
-            p.lastDamagedAt = now;
+            // Survives impact -> passive shield absorbs first, then hull HP, bounce & credit drain
+            let remDmg = sizeDef.impactDamage;
+            if ((p.shield || 0) > 0) {
+              const absorbed = Math.min(p.shield, remDmg);
+              p.shield = Math.max(0, p.shield - absorbed);
+              p.lastShieldHitAt = now;
+              remDmg -= absorbed;
+              this.pushEvent({ type: 'spShieldHit', playerId: p.id, absorbed: Math.round(absorbed), x: Math.round(p.x), y: Math.round(p.y) });
+              if (p.shield <= 0) {
+                this.pushEvent({ type: 'spShieldBreak', playerId: p.id, x: Math.round(p.x), y: Math.round(p.y) });
+              }
+            }
+            if (remDmg > 0) {
+              p.hp -= remDmg;
+              p.lastDamagedAt = now;
+            }
             const pctDrain = Math.round(p.money * sizeDef.moneyDrainPct);
             const cappedDrain = Math.min(sizeDef.maxDrain || pctDrain, Math.max(sizeDef.minDrain, pctDrain));
             const drained = Math.min(p.money, cappedDrain);
@@ -939,11 +1084,38 @@ class GameWorld {
   }
 
   damagePlayer(target, amount, attackerId, dirX, dirY, knockback) {
-    target.hp -= amount;
-    target.lastDamagedAt = Date.now();
+    const now = Date.now();
     const len = Math.hypot(dirX, dirY) || 1;
     target.vx += (dirX / len) * knockback;
     target.vy += (dirY / len) * knockback;
+
+    let remaining = Math.round(amount);
+    if ((target.shield || 0) > 0 && remaining > 0) {
+      const absorbed = Math.min(target.shield, remaining);
+      target.shield = Math.max(0, target.shield - absorbed);
+      target.lastShieldHitAt = now;
+      remaining -= absorbed;
+      this.pushEvent({
+        type: 'spShieldHit',
+        playerId: target.id,
+        absorbed: Math.round(absorbed),
+        x: Math.round(target.x),
+        y: Math.round(target.y)
+      });
+      if (target.shield <= 0) {
+        this.pushEvent({
+          type: 'spShieldBreak',
+          playerId: target.id,
+          x: Math.round(target.x),
+          y: Math.round(target.y)
+        });
+      }
+    }
+
+    if (remaining <= 0) return;
+
+    target.hp -= remaining;
+    target.lastDamagedAt = now;
 
     if (target.hp <= 0) {
       const attacker = this.players.get(attackerId) || null;
@@ -1087,10 +1259,16 @@ class GameWorld {
       });
       if (Math.abs(p.x - cx) <= viewRange && Math.abs(p.y - cy) <= viewRange) {
         const magSpec = CONFIG.TOOLS.magnet.levels[p.magnetLevel || 0];
+        const ship = this.getShipDef(p.shipId);
         players.push({
           id: p.id,
           name: p.name,
           colorId: p.colorId,
+          shipId: ship.id,
+          shipScale: ship.scale,
+          shipShieldRadius: ship.shieldRadius || null,
+          shipExhaustOffset: ship.exhaustOffset || 19,
+          shipExhaustLanes: ship.exhaustLanes || null,
           x: Math.round(p.x),
           y: Math.round(p.y),
           vx: Math.round(p.vx),
@@ -1098,6 +1276,8 @@ class GameWorld {
           angle: Number(p.angle.toFixed(3)),
           hp: Math.round(p.hp),
           maxHp: p.maxHp,
+          shield: Math.round(p.shield || 0),
+          maxShield: p.maxShield || 0,
           weapon: p.weapon,
           magnetLevel: p.magnetLevel || 0,
           magnetRadius: magSpec ? magSpec.radius : 0,
@@ -1158,14 +1338,23 @@ class GameWorld {
       }
     }
 
+    const regenDelay = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIELD && CONFIG.SINGLEPLAYER.SHIELD.REGEN_DELAY_MS) || 2200;
     const selfState = viewer
       ? {
           id: viewer.id,
           alive: viewer.alive,
+          colorId: viewer.colorId,
+          shipId: viewer.shipId || 'scout',
+          ownedShips: viewer.ownedShips || ['scout'],
           x: Math.round(viewer.x),
           y: Math.round(viewer.y),
           hp: Math.round(viewer.hp),
           maxHp: viewer.maxHp,
+          shield: Math.round(viewer.shield || 0),
+          maxShield: viewer.maxShield || 0,
+          shieldRegenLevel: viewer.shieldRegenLevel || 0,
+          shieldRegenPerSec: this.getShieldRegenPerSec(viewer),
+          shieldRegenDelayMs: Math.max(0, regenDelay - (now - (viewer.lastShieldHitAt || 0))),
           hullLevel: viewer.hullLevel,
           magnetLevel: viewer.magnetLevel || 0,
           repairCount: viewer.repairCount || 0,

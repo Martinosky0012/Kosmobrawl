@@ -1,4 +1,5 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const express = require('express');
@@ -205,6 +206,16 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack(res);
   });
 
+  socket.on('buyShip', (shipId, ack) => {
+    const res = world.buyShip(socket.id, shipId);
+    if (typeof ack === 'function') ack(res);
+  });
+
+  socket.on('buyShieldRegen', (ack) => {
+    const res = world.buyShieldRegenUpgrade(socket.id);
+    if (typeof ack === 'function') ack(res);
+  });
+
   socket.on('activateShield', (ack) => {
     const res = world.activateShield(socket.id);
     if (typeof ack === 'function') ack(res);
@@ -241,5 +252,16 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n  ★ KOSMOBRAWL server online!`);
   console.log(`  ➜ Local:   http://localhost:${PORT}`);
-  console.log(`  ➜ Network: http://0.0.0.0:${PORT}\n`);
+  const nets = os.networkInterfaces();
+  let printedLan = false;
+  for (const ifaces of Object.values(nets)) {
+    for (const addr of ifaces || []) {
+      if (addr.family === 'IPv4' && !addr.internal) {
+        console.log(`  ➜ LAN:     http://${addr.address}:${PORT}`);
+        printedLan = true;
+      }
+    }
+  }
+  if (!printedLan) console.log(`  ➜ Network: http://0.0.0.0:${PORT}`);
+  console.log('');
 });

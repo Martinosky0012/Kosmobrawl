@@ -4,6 +4,21 @@ All gameplay, balance, UI, and engine updates are logged here.
 
 ---
 
+## v0.5.0 — Online Multiplayer Ships, MK-V Hammerhead Dreadnought & Aegis Probe
+*Date: 2026-12-29*
+
+### Online / Multiplayer Ship Classes & Mid-Game Upgrading
+* Brought all **6 Singleplayer ship classes** (`MK-I Star Scout`, `MK-II Nova Interceptor`, `Orbital Falcon`, `MK-III Ares Vanguard`, `MK-IV Hercules Cruiser`, and the new **`MK-V Hammerhead Dreadnought`**) into **Online Multiplayer `.io`**.
+* Added mid-game **Spaceships (Hangar)** and **Shield Regenerator** upgrades directly inside the Multiplayer **Armory (`B`)**, synced authoritatively over `buyShip` and `buyShieldRegen` Socket.IO events (`server/gameWorld.js` + `server/index.js`).
+* Ships in Multiplayer now apply their real **Max HP**, **Speed Multiplier**, **Passive Auto-Regenerating Energy Shield** (displayed in the top-left HUD alongside Nebula Shield `X`), custom sprites, and multi-thruster exhausts visible to all players on LAN/Online.
+* Server startup now prints detected local **LAN IPv4 URLs** (`http://<LAN-IP>:3000`) automatically for instant local play.
+
+### New Ship Sprite & Enemy Construct
+* **MK-V Hammerhead Dreadnought (`public/assets/ships/mk5_dreadnought.png`):** Upgraded the flagship `singularity` tier using your custom `SpaceShip2.png` sprite with quad thruster exhaust lanes (`[-26, -9, 9, 26]`).
+* **Aegis Probe (`public/assets/enemies/aegis_probe_core.png` + `aegis_probe_blade.png`):** Added the custom 3-blade orbiting construct to Sectors 3 & 4 — expands its rotating blades outward to slice close players (`112px` orbit) and pulls them tight into a high-resistance cyan shield (`12%` damage taken) when attacked from long range (`>360px`).
+
+---
+
 ## v0.4.2 — Orbital Quantum Bag, Station-Gated Missions & Cache Busting
 *Date: 2026-12-23*
 

@@ -980,6 +980,11 @@
         patrolAngle: rand(0, Math.PI * 2),
         patrolRadius: rand(120, 290),
         lastFireAt: 0,
+        bladeAngle: rand(0, Math.PI * 2),
+        bladeRadius: def.blades ? def.blades.idleRadius : 0,
+        bladeMode: 'idle',
+        shieldUntil: 0,
+        lastBladeHitAt: -99999,
         color: def.color,
         colorInt: def.colorInt
       };
@@ -1521,15 +1526,27 @@
           moveSpeed = def.chaseSpeed;
           const angToPlayer = Math.atan2(p.y - e.y, p.x - e.x);
           e.angle = angToPlayer;
-          if (distToPlayer > def.attackRange * 0.72) {
-            targetX = p.x;
-            targetY = p.y;
+          if (def.melee && def.blades) {
+            // Close in so orbiting blades sweep through the player
+            const desiredDist = Math.max(48, def.blades.attackRadius - 14);
+            if (distToPlayer > desiredDist) {
+              targetX = p.x;
+              targetY = p.y;
+            } else {
+              targetX = p.x + Math.cos(angToPlayer + Math.PI * 0.5) * desiredDist;
+              targetY = p.y + Math.sin(angToPlayer + Math.PI * 0.5) * desiredDist;
+            }
           } else {
-            // Orbit smoothly at firing range
-            targetX = p.x + Math.cos(angToPlayer + Math.PI * 0.55) * def.attackRange * 0.65;
-            targetY = p.y + Math.sin(angToPlayer + Math.PI * 0.55) * def.attackRange * 0.65;
+            if (distToPlayer > def.attackRange * 0.72) {
+              targetX = p.x;
+              targetY = p.y;
+            } else {
+              // Orbit smoothly at firing range
+              targetX = p.x + Math.cos(angToPlayer + Math.PI * 0.55) * def.attackRange * 0.65;
+              targetY = p.y + Math.sin(angToPlayer + Math.PI * 0.55) * def.attackRange * 0.65;
+            }
+            if (def.fireRateMs > 0 && distToPlayer <= def.attackRange) shouldFire = true;
           }
-          if (distToPlayer <= def.attackRange) shouldFire = true;
         } else {
           e.patrolAngle += dt * 0.35;
           if (e.provoked && playerSafe) {
@@ -1564,7 +1581,50 @@
           e.y = this.station.y + ny * (this.station.safeZoneRadius + e.radius + 2);
         }
 
-        if (shouldFire && this.nowMs - e.lastFireAt >= def.fireRateMs) {
+        // Orbiting blades state & collision attack (Aegis Probe)
+        if (def.blades) {
+          const b = def.blades;
+          const scaleFactor = e.isWarden ? 1.3 : 1;
+          const shieldActive = this.nowMs < (e.shieldUntil || 0);
+          let targetBladeRad = b.idleRadius * scaleFactor;
+          let spinRate = b.spinIdle;
+          if (shieldActive) {
+            e.bladeMode = 'shield';
+            targetBladeRad = b.shieldRadius * scaleFactor;
+            spinRate = b.spinShield;
+          } else if (isHostile && !playerSafe && distToPlayer <= b.engageRange * scaleFactor) {
+            e.bladeMode = 'attack';
+            targetBladeRad = b.attackRadius * scaleFactor;
+            spinRate = b.spinAttack;
+          } else {
+            e.bladeMode = 'idle';
+          }
+          e.bladeRadius += (targetBladeRad - e.bladeRadius) * Math.min(1, dt * 6.5);
+          e.bladeAngle = (e.bladeAngle || 0) + spinRate * dt;
+
+          // Check blade collision damage against player when attacking/orbiting
+          if (p.alive && !playerSafe && !shieldActive && this.nowMs - (e.lastBladeHitAt || 0) >= b.hitCooldownMs) {
+            const count = b.count || 3;
+            const hitDist = this.CONFIG.SHIP.RADIUS + (b.hitRadius || 15) * scaleFactor;
+            for (let i = 0; i < count; i++) {
+              const ang = e.bladeAngle + (i * Math.PI * 2) / count;
+              const bx = e.x + Math.cos(ang) * e.bladeRadius;
+              const by = e.y + Math.sin(ang) * e.bladeRadius;
+              if (Math.hypot(p.x - bx, p.y - by) <= hitDist) {
+                e.lastBladeHitAt = this.nowMs;
+                const nx = (p.x - e.x) / Math.max(1, distToPlayer);
+                const ny = (p.y - e.y) / Math.max(1, distToPlayer);
+                p.vx += nx * 210;
+                p.vy += ny * 210;
+                this.events.push({ type: 'hit', x: bx, y: by, colorInt: def.projColorInt || 0x5ef2ff, splashRadius: 0 });
+                this.damagePlayer(e.damage, `Sliced by ${e.name} Blades`);
+                break;
+              }
+            }
+          }
+        }
+
+        if (shouldFire && def.fireRateMs > 0 && this.nowMs - e.lastFireAt >= def.fireRateMs) {
           e.lastFireAt = this.nowMs;
           const pellets = def.pellets || 1;
           const spread = def.spread || 0;
@@ -1646,8 +1706,23 @@
         if (pr.owner === 'player') {
           for (const e of this.enemies.values()) {
             if (Math.hypot(pr.x - e.x, pr.y - e.y) <= e.radius + pr.radius) {
-              const kb = pr.knockback || 0;
-              this.damageEnemy(e, pr.damage, Math.cos(pr.angle) * kb * 0.4, Math.sin(pr.angle) * kb * 0.4);
+              const eDef = this.SP.ENEMIES[e.type];
+              let dmg = pr.damage;
+              let kb = pr.knockback || 0;
+              if (eDef && eDef.blades) {
+                const distFromPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+                const isFar = distFromPlayer > eDef.blades.shieldRange;
+                if (isFar || this.nowMs < (e.shieldUntil || 0)) {
+                  if (isFar) {
+                    e.shieldUntil = this.nowMs + eDef.blades.shieldDurationMs;
+                    e.bladeMode = 'shield';
+                  }
+                  dmg = Math.max(1, Math.round(pr.damage * eDef.blades.shieldDamageMult));
+                  kb *= 0.2;
+                  this.events.push({ type: 'shieldDeflect', x: pr.x, y: pr.y });
+                }
+              }
+              this.damageEnemy(e, dmg, Math.cos(pr.angle) * kb * 0.4, Math.sin(pr.angle) * kb * 0.4);
               this.events.push({ type: 'hit', x: pr.x, y: pr.y, colorInt: pr.colorInt, splashRadius: pr.splashRadius || 0 });
               if (pr.splashRadius > 0) {
                 for (const oe of this.enemies.values()) {
@@ -2094,6 +2169,7 @@
         shipScale: ship.scale,
         shipShieldRadius: ship.shieldRadius || null,
         shipExhaustOffset: ship.exhaustOffset || 19,
+        shipExhaustLanes: ship.exhaustLanes || null,
         ownedShips: p.ownedShips.slice(),
         isBot: false,
         alive: p.alive,
