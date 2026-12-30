@@ -4,6 +4,49 @@ All gameplay, balance, UI, and engine updates are logged here.
 
 ---
 
+## v0.7.0 — Online Co-op Story Mode, Gatekeeper Bosses (Archero 2 Patterns) & Mobile UX Overhaul
+*Date: 2026-12-30*
+
+### Gatekeeper Boss Arenas Between Every Sector (Solo & Co-op)
+* Added **`shared/bossEngine.js`** with **4 unique, learnable Archero-2-style bosses** fighting inside tight parallel **Starfield Boss Arenas (`1560×1560`)** with glowing energy containment perimeters, live danger lines, animated chevron charge corridors, expanding AoE detonation rings, visual **Opening / Strike Window** rings (`RECOVER`), and dramatic **Phase 2 Overdrive** transitions at 50% HP:
+  * **Boss 1 (`sector_1 → sector_2`): `SOLAR ARCHON`** (`1250 HP`) — slow-moving hexagonal artillery citadel with twin wing cannons (Track-then-Lock Sniper Lasers, Staggered 5/4 Fan Barrage, Counter-Rotating Helix Spiral, Velocity-Leading Meteor Rings).
+  * **Boss 2 (`sector_2 → sector_3`): `CRIMSON CHARGER`** (`2300 HP`) — hyper-mobile razor arrowhead predator (Wall-Bounce Triple Charge Corridors with animated chevrons & balanced collision damage, Sawblade Pursuit, Seismic Slam, Fang Fan Volley).
+  * **Boss 3 (`sector_3 → sector_4`): `AEGIS SOVEREIGN`** (`3900 HP`) — crystalline diamond sentinel with 4 orbiting prism pylons (90° Cross-Beam Sweep with Phase 2 mid-sweep reversal, Safe-Corridor Prism Laser Grids, Shielded Aegis Bastion `-65% DMG` phase, Tactical Ram).
+  * **Boss 4 (`sector_4` Endgame Portal): `VOID EMPEROR`** (`6400 HP`) — event-horizon Singularity overlord (Donut Safe-Band Gravity Well pull + Void Laser Corridors + Reversing Cross-Sweep + Staggered Barrage + Void Charges).
+* **Smart Sector Gatekeeping:** Entering the forward portal before defeating a sector's boss takes you into the parallel Starfield Boss Arena. Defeating the boss spawns the **Victory Portal** to the next sector + saves `defeatedBosses` (SQLite `version: 5`). Once defeated, traveling back and forth between sectors skips the boss automatically!
+* Rebalanced enemy, boss, and **Energy Shield** curves across Sectors 1–4 via live combat simulation:
+  * Fixed a critical bug where hull damage did not reset `lastShieldHitAt`, allowing shields to reboot mid-combat.
+  * Increased shield recharge delay to **`5.5s` out-of-combat** (`8.0s` reboot penalty when broken to `0`), capped shield regen inside Boss Arenas to **`50%`**, and nerfed `shieldRegen` upgrades (`MK-V Lv.5` dropped from `104/s` → `23/s` open space / `11.5/s` in boss arenas).
+  * Tuned all 4 bosses' HP (`1650 / 3400 / 6800 / 14500`), anchored `twin_laser` / `prism_grid` / `aegis_bastion` / `gravity_well` directly onto stationary targets so face-tanking even in a maxed `MK-V Dreadnought` is lethal, while active dodging wins cleanly.
+
+### Online Co-op Story Mode (`STORY ONLINE`) & Co-op Boss Invites
+* Added **`server/coopWorld.js`** (`CoopStoryManager`) so Story Mode can now be played **Online in Co-op** with shared sectors, real-time ally ships, shared enemy/anomaly credit, and automatic **SQLite cloud progress saving** (plus local save sync).
+* **Co-op Boss Scaling & Invites:** Starting a Boss Fight in Online Story broadcasts a clickable **`JOIN FIGHT`** invite toast to all online Story pilots — even players who already beat that boss in higher sectors can join to help! Boss HP, damage, and Credit/XP rewards scale dynamically for 1–4+ pilots.
+
+### Mobile & Desktop UX Overhaul
+* Shrunk mobile side drawers (`#shop-drawer`, `#inventory-drawer`) to `min(232px, 52vw)` with compact card typography so the battlefield remains visible while upgrading.
+* Slimmed mobile top HUD panels (`122px`), bottom action pills (`98px`), ability buttons (`48px`), and `#base-modal` tabs/padding, and added the top-center **Boss Health Bar** (`#boss-hud`).
+
+---
+
+## v0.6.0 — Prism Beam Laser, Active Ship Abilities & Low-Level Sprint
+*Date: 2026-12-29*
+
+### New Piercing Laser Weapon
+* **Prism Beam (`prism_laser`, `₵1600`, Online & Solo):** Fires an instant piercing cyan plasma laser (`560px` range) that slices straight through multiple enemies, ships, and asteroids in a line (upgradeable `Lv.1 → Lv.5`).
+
+### 4 Active Ship Abilities (Online & Solo, PC Keys & Touch HUD Buttons)
+* **`[SPACE]` Warp Dash (`5.5s` CD):** Explosive directional thruster burst with `0.34s` phase invulnerability and shimmering afterimage particles.
+* **`[R]` Solar Mega-Beam (`11s` CD):** Giant `820px × 34px` piercing hyper-laser with recoil, screen shake, and heavy line damage.
+* **`[C]` Arc Storm (`9s` CD):** Jagged animated chain-lightning bolt jumping across up to `4` nearby ships, enemies, anomalies, or asteroids.
+* **`[V]` Nova Pulse (`12s` CD):** Expanding `255px` plasma shockwave that blasts nearby foes away and vaporizes incoming enemy bullets.
+
+### Low-Level Sprint Boost (`[SHIFT]` / HUD Toggle Button)
+* Available automatically for low-level pilots (**Lv. 1–5** in Solo Expedition, or underdog pilots **≤ 20% of leader / ≤ ₵1200 net worth** in Multiplayer).
+* Hold **`[SHIFT]`** or tap the **`SPRINT BOOST`** HUD button for **`+42%` speed & acceleration** powered by a rechargeable `100` stamina booster bar + lime-cyan exhaust trail.
+
+---
+
 ## v0.5.0 — Online Multiplayer Ships, MK-V Hammerhead Dreadnought & Aegis Probe
 *Date: 2026-12-29*
 

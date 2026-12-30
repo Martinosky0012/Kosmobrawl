@@ -40,11 +40,17 @@
       this.dropNodes = new Map();
       this.portalNodes = new Map();
       this.stationNode = null;
+      this.bossNode = null;
 
       this.particles = [];
+      this.beams = [];
+      this.lightnings = [];
+      this.novas = [];
       this.floatingTexts = [];
       this.hoveredTarget = null;
       this.hoverGraphic = null;
+      this.telegraphGraphic = null;
+      this.vfxGraphic = null;
       this.magnetGraphic = null;
       this.compassGraphic = null;
       this.elapsed = 0;
@@ -112,6 +118,13 @@
 
       this.magnetGraphic = new PIXI.Graphics();
       this.layers.particlesBack.addChild(this.magnetGraphic);
+
+      this.telegraphGraphic = new PIXI.Graphics();
+      this.layers.particlesBack.addChild(this.telegraphGraphic);
+
+      this.vfxGraphic = new PIXI.Graphics();
+      this.vfxGraphic.blendMode = 'add';
+      this.layers.particlesFront.addChild(this.vfxGraphic);
 
       this.compassGraphic = new PIXI.Graphics();
       this.layers.overlay.addChild(this.compassGraphic);
@@ -239,8 +252,14 @@
         this.stationNode.container.destroy({ children: true });
         this.stationNode = null;
       }
+      if (this.bossNode) {
+        this.layers.enemies.removeChild(this.bossNode.container);
+        this.bossNode.container.destroy({ children: true });
+        this.bossNode = null;
+      }
       this.hoveredTarget = null;
       if (this.magnetGraphic) this.magnetGraphic.clear();
+      if (this.telegraphGraphic) this.telegraphGraphic.clear();
       if (this.compassGraphic) this.compassGraphic.clear();
       if (this.hoverGraphic) this.hoverGraphic.clear();
     }
@@ -591,6 +610,153 @@
           this.addShake(14);
           this.spawnRing(ev.x, ev.y, ev.colorInt || 0xffd23f, 3.0, 0.52);
           this.spawnFloatingText(ev.x, ev.y - 38, `★ ANOMALY +₵${ev.bonus}`, '#ffd23f');
+        } else if (ev.type === 'laserBeam') {
+          const isMega = Boolean(ev.mega);
+          this.beams.push({
+            x1: ev.x1,
+            y1: ev.y1,
+            x2: ev.x2,
+            y2: ev.y2,
+            width: ev.width || (isMega ? 34 : 11),
+            colorInt: ev.colorInt || (isMega ? 0xffd23f : 0x00f5d4),
+            mega: isMega,
+            life: 0,
+            maxLife: isMega ? 0.55 : 0.22
+          });
+          // Muzzle blast + sparks along beam line
+          this.spawnParticle({
+            x: ev.x1,
+            y: ev.y1,
+            color: ev.colorInt || 0x00f5d4,
+            glow: true,
+            scale: isMega ? 2.4 : 0.9,
+            endScale: 0.1,
+            life: isMega ? 0.42 : 0.18
+          });
+          const sparkCount = isMega ? 20 : 8;
+          for (let i = 0; i < sparkCount; i++) {
+            const t = Math.random();
+            const bx = ev.x1 + (ev.x2 - ev.x1) * t;
+            const by = ev.y1 + (ev.y2 - ev.y1) * t;
+            const ang = Math.random() * Math.PI * 2;
+            const spd = (isMega ? 75 : 40) + Math.random() * (isMega ? 160 : 80);
+            this.spawnParticle({
+              x: bx,
+              y: by,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: i % 3 === 0 ? 0xffffff : (ev.colorInt || 0x00f5d4),
+              scale: isMega ? 1.2 : 0.75,
+              life: 0.25 + Math.random() * 0.2
+            });
+          }
+          if (isMega) {
+            const dCam = Math.hypot(ev.x1 - this.camera.x, ev.y1 - this.camera.y);
+            if (dCam < 950) this.addShake(ev.playerId === selfId ? 16 : 7);
+          }
+        } else if (ev.type === 'chainLightning') {
+          this.lightnings.push({
+            segments: Array.isArray(ev.segments) ? ev.segments : [],
+            colorInt: ev.colorInt || 0xb968ff,
+            life: 0,
+            maxLife: 0.38
+          });
+          for (const seg of ev.segments || []) {
+            this.spawnRing(seg.x2, seg.y2, ev.colorInt || 0xb968ff, 1.8, 0.28);
+            for (let i = 0; i < 6; i++) {
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 45 + Math.random() * 115;
+              this.spawnParticle({
+                x: seg.x2,
+                y: seg.y2,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                color: i % 2 === 0 ? 0xffffff : 0x5ef2ff,
+                scale: 0.85,
+                life: 0.26
+              });
+            }
+          }
+          if (ev.playerId === selfId) this.addShake(6);
+        } else if (ev.type === 'dashBurst') {
+          this.spawnRing(ev.x, ev.y, ev.colorInt || 0x5ef2ff, 2.2, 0.34);
+          for (let i = 0; i < 16; i++) {
+            const spread = (Math.random() - 0.5) * 1.1;
+            const ang = Math.atan2(-(ev.dy || 0), -(ev.dx || 1)) + spread;
+            const spd = 80 + Math.random() * 210;
+            this.spawnParticle({
+              x: ev.x + (Math.random() - 0.5) * 12,
+              y: ev.y + (Math.random() - 0.5) * 12,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: i % 3 === 0 ? 0xffffff : (i % 2 === 0 ? 0x5ef2ff : 0xffd23f),
+              scale: 1.05,
+              life: 0.34 + Math.random() * 0.16,
+              back: true
+            });
+          }
+          if (ev.playerId === selfId) this.addShake(5);
+        } else if (ev.type === 'spBossStart') {
+          this.addShake(10);
+          this.spawnRing(ev.x, ev.y, ev.colorInt || 0xff4757, 3.0, 0.55);
+          this.spawnFloatingText(ev.x, ev.y - 44, `⚔ BOSS: ${ev.bossName}`, '#ffd23f');
+        } else if (ev.type === 'spBossPhase2') {
+          this.addShake(18);
+          this.novas.push({
+            x: ev.x,
+            y: ev.y,
+            maxRadius: 340,
+            colorInt: ev.colorInt || 0xff3b4e,
+            life: 0,
+            maxLife: 0.62
+          });
+          this.spawnRing(ev.x, ev.y, 0xffd23f, 4.2, 0.68);
+          for (let i = 0; i < 30; i++) {
+            const ang = (i / 30) * Math.PI * 2;
+            const spd = 180 + Math.random() * 210;
+            this.spawnParticle({
+              x: ev.x,
+              y: ev.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: i % 2 === 0 ? (ev.colorInt || 0xff3b4e) : 0xffd23f,
+              scale: 1.3,
+              life: 0.52
+            });
+          }
+          this.spawnFloatingText(ev.x, ev.y - 54, `⚡ PHASE 2 — OVERDRIVE!`, '#ff4757');
+        } else if (ev.type === 'spBossDefeated') {
+          this.addShake(22);
+          this.spawnRing(ev.x, ev.y, ev.colorInt || 0xffd23f, 4.4, 0.72);
+          this.spawnRing(ev.x, ev.y, 0x7dff3a, 3.2, 0.6);
+          this.spawnFloatingText(ev.x, ev.y - 48, `★ ${ev.bossName} DEFEATED! +₵${ev.rewardMoney}`, '#7dff3a');
+        } else if (ev.type === 'spBossAllyJoined') {
+          this.spawnRing(ev.x, ev.y, 0x5ef2ff, 2.4, 0.45);
+          this.spawnFloatingText(ev.x, ev.y - 32, `★ ${ev.name} JOINED CO-OP!`, '#5ef2ff');
+        } else if (ev.type === 'novaPulse') {
+          this.novas.push({
+            x: ev.x,
+            y: ev.y,
+            maxRadius: ev.radius || 255,
+            colorInt: ev.colorInt || 0xff4d94,
+            life: 0,
+            maxLife: 0.45
+          });
+          for (let i = 0; i < 24; i++) {
+            const ang = (i / 24) * Math.PI * 2;
+            const spd = 190 + Math.random() * 140;
+            this.spawnParticle({
+              x: ev.x + Math.cos(ang) * 16,
+              y: ev.y + Math.sin(ang) * 16,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              color: i % 3 === 0 ? 0xffffff : (i % 2 === 0 ? (ev.colorInt || 0xff4d94) : 0x5ef2ff),
+              scale: 1.2,
+              life: 0.38
+            });
+          }
+          const dCam = Math.hypot(ev.x - this.camera.x, ev.y - this.camera.y);
+          if (dCam < 950) this.addShake(ev.playerId === selfId ? 13 : 6);
         }
       }
     }
@@ -638,6 +804,7 @@
         this.syncAsteroids(snapshot.asteroids, smooth);
         this.syncProjectiles(snapshot.projectiles, smooth);
         this.syncEnemies(snapshot.enemies || [], smooth);
+        this.syncBoss(snapshot.boss || null, smooth, Boolean(sp && sp.inBossArena));
         this.syncAnomalies(snapshot.anomalies || [], smooth);
         this.syncShips(snapshot.players, selfId, smooth);
         this.drawMagnetEffects(snapshot, selfId);
@@ -645,8 +812,91 @@
       }
 
       this.updateParticles(dt);
+      this.updateBeamVfx(dt);
       this.updateFloatingTexts(dt);
       this.drawHoverReticle();
+    }
+
+    updateBeamVfx(dt) {
+      if (!this.vfxGraphic) return;
+      const g = this.vfxGraphic;
+      g.clear();
+
+      // Piercing laser beams (Prism Beam & Solar Mega-Beam)
+      for (let i = this.beams.length - 1; i >= 0; i--) {
+        const b = this.beams[i];
+        b.life += dt;
+        if (b.life >= b.maxLife) {
+          this.beams.splice(i, 1);
+          continue;
+        }
+        const t = 1 - b.life / b.maxLife;
+        const w = Math.max(1.5, b.width * (0.35 + t * 0.85));
+        // Outer glow
+        g.moveTo(b.x1, b.y1).lineTo(b.x2, b.y2).stroke({ width: w * 2.1, color: b.colorInt, alpha: t * 0.24, cap: 'round' });
+        // Main plasma beam
+        g.moveTo(b.x1, b.y1).lineTo(b.x2, b.y2).stroke({ width: w, color: b.colorInt, alpha: t * 0.78, cap: 'round' });
+        // White-hot core
+        g.moveTo(b.x1, b.y1).lineTo(b.x2, b.y2).stroke({ width: Math.max(2, w * 0.38), color: 0xffffff, alpha: Math.min(1, t * 1.1), cap: 'round' });
+        // Bright origin & end-cap discs
+        g.circle(b.x1, b.y1, w * 0.75).fill({ color: 0xffffff, alpha: t * 0.85 });
+      }
+
+      // Jagged multi-hop Chain Lightning arcs
+      for (let i = this.lightnings.length - 1; i >= 0; i--) {
+        const lt = this.lightnings[i];
+        lt.life += dt;
+        if (lt.life >= lt.maxLife) {
+          this.lightnings.splice(i, 1);
+          continue;
+        }
+        const t = 1 - lt.life / lt.maxLife;
+        for (const seg of lt.segments) {
+          const dx = seg.x2 - seg.x1;
+          const dy = seg.y2 - seg.y1;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          const steps = Math.max(4, Math.min(10, Math.round(len / 34)));
+          const nx = -dy / len;
+          const ny = dx / len;
+          const pts = [{ x: seg.x1, y: seg.y1 }];
+          for (let s = 1; s < steps; s++) {
+            const frac = s / steps;
+            const jitter = (Math.random() - 0.5) * 26;
+            pts.push({
+              x: seg.x1 + dx * frac + nx * jitter,
+              y: seg.y1 + dy * frac + ny * jitter
+            });
+          }
+          pts.push({ x: seg.x2, y: seg.y2 });
+
+          // Outer electric violet/cyan glow
+          g.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) g.lineTo(pts[k].x, pts[k].y);
+          g.stroke({ width: 9 * t + 2, color: lt.colorInt, alpha: t * 0.45, join: 'round', cap: 'round' });
+
+          // Crisp cyan-white bolt
+          g.moveTo(pts[0].x, pts[0].y);
+          for (let k = 1; k < pts.length; k++) g.lineTo(pts[k].x, pts[k].y);
+          g.stroke({ width: 3 * t + 1, color: 0xffffff, alpha: Math.min(1, t * 1.1), join: 'round', cap: 'round' });
+        }
+      }
+
+      // Expanding Nova Pulse shockwave rings
+      for (let i = this.novas.length - 1; i >= 0; i--) {
+        const nv = this.novas[i];
+        nv.life += dt;
+        if (nv.life >= nv.maxLife) {
+          this.novas.splice(i, 1);
+          continue;
+        }
+        const p = nv.life / nv.maxLife;
+        const ease = 1 - Math.pow(1 - p, 2.4);
+        const rad = Math.max(8, nv.maxRadius * ease);
+        const alpha = 1 - p;
+        g.circle(nv.x, nv.y, rad).fill({ color: nv.colorInt, alpha: alpha * 0.14 });
+        g.circle(nv.x, nv.y, rad).stroke({ width: 10 * alpha + 2, color: nv.colorInt, alpha: alpha * 0.85 });
+        g.circle(nv.x, nv.y, Math.max(4, rad * 0.84)).stroke({ width: 3 * alpha + 1, color: 0xffffff, alpha: alpha * 0.7 });
+      }
     }
 
     updateStarfield(sw, sh) {
@@ -1000,6 +1250,244 @@
           this.enemyNodes.delete(id);
         }
       }
+    }
+
+    syncBoss(boss, smooth, inBossArena = false) {
+      if (this.telegraphGraphic) {
+        const tg = this.telegraphGraphic;
+        tg.clear();
+
+        // Draw crisp glowing Arena Energy Perimeter during Boss Fights
+        if (inBossArena) {
+          const pad = 44;
+          const bw = Math.max(400, this.worldWidth - pad * 2);
+          const bh = Math.max(400, this.worldHeight - pad * 2);
+          const borderCol = (boss && boss.colorInt) ? boss.colorInt : 0x5ef2ff;
+          const bPulse = 0.42 + Math.sin(this.elapsed * 3.2) * 0.14;
+          tg.rect(pad, pad, bw, bh).stroke({ width: 5, color: borderCol, alpha: bPulse * 0.45 });
+          tg.rect(pad, pad, bw, bh).stroke({ width: 2, color: 0xffffff, alpha: bPulse * 0.65 });
+          // Corner containment beacons
+          const corners = [
+            [pad, pad],
+            [pad + bw, pad],
+            [pad + bw, pad + bh],
+            [pad, pad + bh]
+          ];
+          for (const [cx, cy] of corners) {
+            tg.circle(cx, cy, 14).fill({ color: borderCol, alpha: 0.35 });
+            tg.circle(cx, cy, 6).fill({ color: 0xffffff, alpha: 0.8 });
+          }
+        }
+
+        if (boss && boss.alive && Array.isArray(boss.telegraphs)) {
+          // Gravity Well inward suction rings
+          if (boss.gravityActive) {
+            for (let k = 0; k < 3; k++) {
+              const phase = ((this.elapsed * 1.4 + k / 3) % 1);
+              const gr = 540 * (1 - phase) + 60;
+              tg.circle(boss.x, boss.y, gr).stroke({ width: 2.5, color: 0xd64cff, alpha: phase * 0.42 });
+            }
+          }
+
+          for (const t of boss.telegraphs) {
+            const p = Math.max(0, Math.min(1, t.progress || 0));
+            const col = t.colorInt || 0xff3b4e;
+            const pulse = 0.72 + Math.sin(this.elapsed * 28) * 0.26;
+            if (t.kind === 'charge') {
+              const w = Math.max(24, t.width || 88);
+              const dx = t.x2 - t.x1;
+              const dy = t.y2 - t.y1;
+              const len = Math.max(1, Math.hypot(dx, dy));
+              const ux = dx / len;
+              const uy = dy / len;
+              const px = -uy;
+              const py = ux;
+              // Outer charge corridor
+              tg.moveTo(t.x1, t.y1).lineTo(t.x2, t.y2).stroke({ width: w, color: col, alpha: 0.14 + p * 0.22, cap: 'butt' });
+              // Edge guide rails
+              const hw = w * 0.5;
+              tg.moveTo(t.x1 + px * hw, t.y1 + py * hw).lineTo(t.x2 + px * hw, t.y2 + py * hw).stroke({ width: 2.5, color: 0xff4757, alpha: (0.55 + p * 0.45) * pulse });
+              tg.moveTo(t.x1 - px * hw, t.y1 - py * hw).lineTo(t.x2 - px * hw, t.y2 - py * hw).stroke({ width: 2.5, color: 0xff4757, alpha: (0.55 + p * 0.45) * pulse });
+              // Animated forward ramming chevrons >>>
+              const step = 64;
+              const offset = (this.elapsed * 240) % step;
+              for (let d = offset; d < len - 24; d += step) {
+                const cx = t.x1 + ux * d;
+                const cy = t.y1 + uy * d;
+                const cw = hw * 0.52;
+                tg.moveTo(cx - ux * 12 + px * cw, cy - uy * 12 + py * cw)
+                  .lineTo(cx + ux * 12, cy + uy * 12)
+                  .lineTo(cx - ux * 12 - px * cw, cy - uy * 12 - py * cw)
+                  .stroke({ width: 3, color: 0xffffff, alpha: (0.45 + p * 0.55) * pulse });
+              }
+            } else if (t.kind === 'line') {
+              const w = Math.max(10, t.width || 24);
+              const isLocked = Boolean(t.locked);
+              const lineCol = isLocked ? 0xff3b4e : 0xffaa33;
+              tg.moveTo(t.x1, t.y1).lineTo(t.x2, t.y2).stroke({ width: w, color: lineCol, alpha: isLocked ? (0.18 + p * 0.26) : 0.11, cap: 'butt' });
+              tg.moveTo(t.x1, t.y1).lineTo(t.x2, t.y2).stroke({ width: Math.max(3, w * p * (isLocked ? 0.8 : 0.45)), color: lineCol, alpha: isLocked ? (0.45 + p * 0.48) : 0.35, cap: 'butt' });
+              tg.moveTo(t.x1, t.y1).lineTo(t.x2, t.y2).stroke({ width: isLocked ? 3 : 1.8, color: 0xffffff, alpha: (isLocked ? 0.65 + p * 0.35 : 0.45) * pulse, cap: 'butt' });
+            } else if (t.kind === 'circle') {
+              const r = t.radius || 80;
+              tg.circle(t.x, t.y, r).fill({ color: col, alpha: 0.10 + p * 0.14 });
+              tg.circle(t.x, t.y, Math.max(4, r * p)).fill({ color: 0xff4757, alpha: 0.20 + p * 0.28 });
+              tg.circle(t.x, t.y, r).stroke({ width: 3, color: 0xff4757, alpha: (0.6 + p * 0.4) * pulse });
+              tg.circle(t.x, t.y, Math.max(4, r * p)).stroke({ width: 2, color: 0xffffff, alpha: 0.55 + p * 0.4 });
+            }
+          }
+        }
+      }
+
+      if (!boss || !boss.alive) {
+        if (this.bossNode) {
+          this.layers.enemies.removeChild(this.bossNode.container);
+          this.bossNode.container.destroy({ children: true });
+          this.bossNode = null;
+        }
+        return;
+      }
+
+      if (!this.bossNode || this.bossNode.bossId !== boss.bossId) {
+        if (this.bossNode) {
+          this.layers.enemies.removeChild(this.bossNode.container);
+          this.bossNode.container.destroy({ children: true });
+        }
+        const container = new PIXI.Container();
+        container.x = boss.x;
+        container.y = boss.y;
+        const r = boss.radius || 46;
+        const mainCol = boss.colorInt || 0xff9f43;
+
+        const aura = new PIXI.Sprite(this.atlas.glow);
+        aura.anchor.set(0.5);
+        aura.tint = mainCol;
+        aura.blendMode = 'add';
+        aura.alpha = 0.62;
+        aura.scale.set(2.9);
+
+        const ring = new PIXI.Graphics();
+        if (boss.bossId === 'boss_3') {
+          // 4 Orbiting Aegis Prism Pylons!
+          ring.circle(0, 0, r + 22).stroke({ width: 2, color: mainCol, alpha: 0.45 });
+          for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2;
+            const px = Math.cos(a) * (r + 22);
+            const py = Math.sin(a) * (r + 22);
+            ring.poly([px + 9, py, px, py - 9, px - 9, py, px, py + 9]).fill(0x5ef2ff).stroke({ width: 2, color: 0xffffff });
+          }
+        } else if (boss.bossId === 'boss_4') {
+          // Void Emperor accretion vortex + 3 floating void obelisks
+          ring.circle(0, 0, r + 24).stroke({ width: 3.5, color: 0xd64cff, alpha: 0.65 });
+          ring.circle(0, 0, r + 14).stroke({ width: 2, color: 0x5ef2ff, alpha: 0.5 });
+          for (let i = 0; i < 3; i++) {
+            const a = (i * Math.PI * 2) / 3;
+            const px = Math.cos(a) * (r + 24);
+            const py = Math.sin(a) * (r + 24);
+            ring.poly([px + Math.cos(a) * 14, py + Math.sin(a) * 14, px + Math.cos(a + 2.2) * 9, py + Math.sin(a + 2.2) * 9, px + Math.cos(a - 2.2) * 9, py + Math.sin(a - 2.2) * 9])
+                .fill(0x160a24).stroke({ width: 2, color: 0x5ef2ff });
+          }
+        } else {
+          ring.circle(0, 0, r + 14).stroke({ width: 3, color: mainCol, alpha: 0.68 });
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            ring.moveTo(Math.cos(a) * (r + 8), Math.sin(a) * (r + 8))
+                .lineTo(Math.cos(a) * (r + 20), Math.sin(a) * (r + 20))
+                .stroke({ width: 3, color: 0xffffff, alpha: 0.55 });
+          }
+        }
+
+        const body = new PIXI.Graphics();
+        if (boss.bossId === 'boss_1') {
+          // SOLAR ARCHON: Heavy hexagonal fortress + twin wing artillery cannons
+          body.poly([
+            r * 0.95, -r * 0.35, r * 0.95, r * 0.35,
+            r * 0.35, r * 0.98, -r * 0.55, r * 0.98,
+            -r * 1.0, r * 0.45, -r * 1.0, -r * 0.45,
+            -r * 0.55, -r * 0.98, r * 0.35, -r * 0.98
+          ]).fill(0x1a1510).stroke({ width: 3.5, color: mainCol });
+          // Twin heavy wing cannons
+          body.rect(r * 0.1, -r * 0.92, r * 1.05, r * 0.28).fill(0x2b2014).stroke({ width: 2, color: 0xffd23f });
+          body.rect(r * 0.1, r * 0.64, r * 1.05, r * 0.28).fill(0x2b2014).stroke({ width: 2, color: 0xffd23f });
+          body.circle(0, 0, r * 0.54).fill({ color: mainCol, alpha: 0.88 }).stroke({ width: 3, color: 0xffffff });
+          body.circle(r * 0.12, 0, r * 0.24).fill(0xffffff);
+        } else if (boss.bossId === 'boss_2') {
+          // CRIMSON CHARGER: Razor arrowhead ramming predator with plasma horns
+          body.poly([
+            r * 1.35, 0,
+            r * 0.25, -r * 0.98,
+            -r * 0.85, -r * 1.05,
+            -r * 0.45, -r * 0.32,
+            -r * 1.05, 0,
+            -r * 0.45, r * 0.32,
+            -r * 0.85, r * 1.05,
+            r * 0.25, r * 0.98
+          ]).fill(0x1f0d14).stroke({ width: 3.5, color: mainCol });
+          // Forward plasma battering horns
+          body.poly([r * 0.5, -r * 0.62, r * 1.48, -r * 0.28, r * 0.72, -r * 0.22]).fill(0xff8a5b);
+          body.poly([r * 0.5, r * 0.62, r * 1.48, r * 0.28, r * 0.72, r * 0.22]).fill(0xff8a5b);
+          body.circle(r * 0.1, 0, r * 0.42).fill({ color: mainCol, alpha: 0.9 }).stroke({ width: 2.5, color: 0xffd23f });
+        } else if (boss.bossId === 'boss_3') {
+          // AEGIS SOVEREIGN: Crystalline diamond monolith
+          body.poly([
+            r * 1.2, 0,
+            0, -r * 1.08,
+            -r * 1.12, 0,
+            0, r * 1.08
+          ]).fill(0x0d1a2e).stroke({ width: 3.5, color: mainCol });
+          body.poly([
+            r * 0.68, 0, 0, -r * 0.62, -r * 0.64, 0, 0, r * 0.62
+          ]).fill({ color: 0x5ef2ff, alpha: 0.75 }).stroke({ width: 2, color: 0xffffff });
+          body.circle(0, 0, r * 0.26).fill(0xffffff);
+        } else {
+          // VOID EMPEROR: Dark-matter event horizon crown
+          body.circle(0, 0, r * 0.96).fill(0x090412).stroke({ width: 4, color: mainCol });
+          body.circle(0, 0, r * 0.68).fill(0x020106).stroke({ width: 3, color: 0x5ef2ff });
+          body.circle(0, 0, r * 0.34).fill({ color: 0xd64cff, alpha: 0.92 }).stroke({ width: 2, color: 0xffffff });
+        }
+
+        const spikes = new PIXI.Graphics();
+        spikes.visible = false;
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI * 2) / 12;
+          spikes.poly([
+            Math.cos(a - 0.16) * (r + 2), Math.sin(a - 0.16) * (r + 2),
+            Math.cos(a) * (r + 32), Math.sin(a) * (r + 32),
+            Math.cos(a + 0.16) * (r + 2), Math.sin(a + 0.16) * (r + 2)
+          ]).fill({ color: 0xff3b4e, alpha: 0.9 }).stroke({ width: 1.5, color: 0xffd23f });
+        }
+
+        // Hexagonal Aegis Shield dome (Boss 3 Bastion)
+        const shieldDome = new PIXI.Graphics();
+        shieldDome.visible = false;
+        const hexPts = [];
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          hexPts.push(Math.cos(a) * (r + 28), Math.sin(a) * (r + 28));
+        }
+        shieldDome.poly(hexPts).fill({ color: 0x5ef2ff, alpha: 0.20 }).stroke({ width: 4, color: 0x5ef2ff, alpha: 0.92 });
+
+        // Punish/Opening indicator ring when boss is recovering!
+        const openingRing = new PIXI.Graphics();
+        openingRing.visible = false;
+        openingRing.circle(0, 0, r + 20).stroke({ width: 3, color: 0x7dff3a, alpha: 0.78 });
+
+        container.addChild(aura, ring, spikes, body, shieldDome, openingRing);
+        this.layers.enemies.addChild(container);
+        this.bossNode = { bossId: boss.bossId, container, aura, ring, spikes, body, shieldDome, openingRing };
+      }
+
+      const bn = this.bossNode;
+      bn.container.x = lerp(bn.container.x, boss.x, smooth);
+      bn.container.y = lerp(bn.container.y, boss.y, smooth);
+      bn.body.rotation = lerpAngle(bn.body.rotation, boss.angle, Math.min(1, smooth * 1.4));
+      bn.ring.rotation = this.elapsed * (boss.phase >= 2 ? 2.4 : 1.15);
+      bn.spikes.visible = Boolean(boss.spikeActive);
+      bn.spikes.rotation = -this.elapsed * 5.6;
+      bn.shieldDome.visible = Boolean(boss.shieldActive);
+      bn.shieldDome.rotation = this.elapsed * 1.4;
+      bn.openingRing.visible = boss.state === 'recover';
+      bn.openingRing.alpha = 0.45 + Math.sin(this.elapsed * 14) * 0.35;
+      bn.aura.scale.set((boss.phase >= 2 ? 3.3 : 2.8) + Math.sin(this.elapsed * 6) * 0.25);
     }
 
     syncAnomalies(anomalies, smooth) {
@@ -1465,10 +1953,10 @@
           node.shieldGroup.visible = false;
         }
 
-        // Thruster exhaust sparks when moving fast
+        // Thruster exhaust sparks when moving fast (extra lime-cyan jet when Sprinting!)
         const speed = Math.hypot(p.vx, p.vy);
         const hasMultiThrusters = p.shipId === 'falcon' || (Array.isArray(p.shipExhaustLanes) && p.shipExhaustLanes.length > 0);
-        if (speed > 65 && Math.random() < (hasMultiThrusters ? 0.88 : 0.55)) {
+        if (speed > 65 && Math.random() < (p.sprintActive ? 0.96 : (hasMultiThrusters ? 0.88 : 0.55))) {
           const backDist = p.shipExhaustOffset || 19;
           const rot = node.sprite.rotation;
           const backX = node.container.x - Math.cos(rot) * backDist;
@@ -1480,14 +1968,16 @@
               ? p.shipExhaustLanes
               : [-5.5, 0, 5.5];
             const lane = lanes[Math.floor(Math.random() * lanes.length)];
-            const sparkCol = Math.abs(lane) < 10 ? 0xff9f43 : (Math.random() > 0.35 ? 0x5ef2ff : 0xffd23f);
+            const sparkCol = p.sprintActive
+              ? (Math.random() > 0.4 ? 0x7dff3a : 0x5ef2ff)
+              : (Math.abs(lane) < 10 ? 0xff9f43 : (Math.random() > 0.35 ? 0x5ef2ff : 0xffd23f));
             this.spawnParticle({
               x: backX + perpX * lane,
               y: backY + perpY * lane,
               vx: -Math.cos(rot) * (95 + Math.random() * 75),
               vy: -Math.sin(rot) * (95 + Math.random() * 75),
               color: sparkCol,
-              scale: Math.abs(lane) < 10 ? 1.08 : 0.86,
+              scale: p.sprintActive ? 1.2 : (Math.abs(lane) < 10 ? 1.08 : 0.86),
               life: 0.25,
               back: true
             });
@@ -1495,11 +1985,11 @@
             this.spawnParticle({
               x: backX + (Math.random() - 0.5) * 6,
               y: backY + (Math.random() - 0.5) * 6,
-              vx: -Math.cos(rot) * (60 + Math.random() * 50),
-              vy: -Math.sin(rot) * (60 + Math.random() * 50),
-              color: Math.random() > 0.4 ? 0xffb84d : 0x5ef2ff,
-              scale: 0.9,
-              life: 0.22,
+              vx: -Math.cos(rot) * ((p.sprintActive ? 120 : 60) + Math.random() * 60),
+              vy: -Math.sin(rot) * ((p.sprintActive ? 120 : 60) + Math.random() * 60),
+              color: p.sprintActive ? (Math.random() > 0.4 ? 0x7dff3a : 0x5ef2ff) : (Math.random() > 0.4 ? 0xffb84d : 0x5ef2ff),
+              scale: p.sprintActive ? 1.15 : 0.9,
+              life: p.sprintActive ? 0.28 : 0.22,
               back: true
             });
           }

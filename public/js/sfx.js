@@ -175,6 +175,9 @@
       } else if (weaponId === 'railgun') {
         this.tone(1480, 180, 0.18, 'sawtooth', 0.16 * g);
         this.noise(3400, 'bandpass', 0.09, 0.1 * g, 700);
+      } else if (weaponId === 'prism_laser') {
+        this.tone(1280, 740, 0.16, 'sine', 0.15 * g);
+        this.tone(1920, 1120, 0.13, 'triangle', 0.08 * g);
       } else if (weaponId === 'uranium') {
         this.tone(360, 135, 0.2, 'sawtooth', 0.14 * g);
         this.tone(540, 210, 0.14, 'sine', 0.1 * g);
@@ -231,6 +234,34 @@
       this.noise(600, 'bandpass', 0.36, 0.12, 2400);
     }
 
+    playMegaBeam(distFactor = 1) {
+      const g = Math.max(0.1, Math.min(1, distFactor));
+      this.tone(120, 560, 0.12, 'sawtooth', 0.18 * g, 0);
+      this.tone(860, 190, 0.48, 'sawtooth', 0.22 * g, 0.05);
+      this.tone(1320, 420, 0.42, 'sine', 0.14 * g, 0.05);
+      this.noise(2400, 'bandpass', 0.45, 0.14 * g, 520);
+    }
+
+    playLightning(distFactor = 1) {
+      const g = Math.max(0.1, Math.min(1, distFactor));
+      this.noise(4200, 'highpass', 0.16, 0.18 * g, 1400);
+      this.tone(1850, 420, 0.14, 'square', 0.12 * g);
+      this.tone(1320, 290, 0.18, 'sawtooth', 0.11 * g, 0.06);
+    }
+
+    playDash(distFactor = 1) {
+      const g = Math.max(0.1, Math.min(1, distFactor));
+      this.tone(240, 780, 0.18, 'sine', 0.15 * g);
+      this.noise(1400, 'bandpass', 0.2, 0.13 * g, 3200);
+    }
+
+    playNova(distFactor = 1) {
+      const g = Math.max(0.1, Math.min(1, distFactor));
+      this.tone(210, 42, 0.44, 'sine', 0.26 * g);
+      this.tone(620, 180, 0.34, 'triangle', 0.14 * g);
+      this.noise(1600, 'lowpass', 0.38, 0.2 * g, 180);
+    }
+
     handleEvents(events, selfId, camera) {
       if (!events || !events.length || !this.ready()) return;
       const camX = camera ? camera.x : 0;
@@ -246,6 +277,21 @@
         if (ev.type === 'shoot') {
           const att = distAtten(ev.x, ev.y);
           if (att > 0) this.playShoot(ev.weaponId || 'pulse', att);
+        } else if (ev.type === 'laserBeam') {
+          const att = distAtten(ev.x1, ev.y1);
+          if (att > 0) {
+            if (ev.mega) this.playMegaBeam(att);
+            else this.playShoot('prism_laser', att);
+          }
+        } else if (ev.type === 'chainLightning') {
+          const att = distAtten(ev.x, ev.y);
+          if (att > 0) this.playLightning(att);
+        } else if (ev.type === 'dashBurst') {
+          const att = distAtten(ev.x, ev.y);
+          if (att > 0) this.playDash(att);
+        } else if (ev.type === 'novaPulse') {
+          const att = distAtten(ev.x, ev.y);
+          if (att > 0) this.playNova(att);
         } else if (ev.type === 'enemyShoot') {
           const att = distAtten(ev.x, ev.y);
           if (att > 0) this.playShoot('enemy', att * 0.75);

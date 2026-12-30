@@ -9,6 +9,15 @@
     return Math.max(min, Math.min(max, v));
   }
 
+  function distPointToSegment(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const lenSq = vx * vx + vy * vy;
+    if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+    return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+  }
+
   function pickWeighted(items) {
     const total = items.reduce((sum, item) => sum + item.weight, 0);
     let r = Math.random() * total;
@@ -107,6 +116,7 @@
       this.drops = new Map();
       this.projectiles = new Map();
       this.anomalies = new Map();
+      this.bossArena = null;
 
       this.nextId = 1;
       this.enemyRespawnTimer = 0;
@@ -686,6 +696,11 @@
         ? Array.from(new Set(['sector_1', ...s.unlockedMaps]))
         : ['sector_1'];
 
+      const validBosses = new Set(Object.keys((this.SP && this.SP.BOSSES) || {}));
+      const defeatedBosses = Array.isArray(s.defeatedBosses)
+        ? Array.from(new Set(s.defeatedBosses.filter((id) => validBosses.has(id))))
+        : [];
+
       const startMap = unlocked.includes(s.currentMapId) ? s.currentMapId : 'sector_1';
 
       const statsIn = s.stats && typeof s.stats === 'object' ? s.stats : {};
@@ -741,6 +756,7 @@
         inventory: s.inventory && typeof s.inventory === 'object' ? { ...s.inventory } : {},
         quantumBag,
         unlockedMaps: unlocked,
+        defeatedBosses,
         currentMapId: startMap,
         stats: {
           itemsSold: Math.max(0, Number(statsIn.itemsSold) || 0),
@@ -757,7 +773,11 @@
         lastFireAt: 0,
         lastDamageAt: 0,
         invulnUntil: 0,
-        input: { ax: 0, ay: 0, angle: -Math.PI / 2, firing: false }
+        abilityCooldowns: { dash: 0, mega_beam: 0, arc_lightning: 0, nova_pulse: 0 },
+        sprintStamina: (this.CONFIG.SPRINT && this.CONFIG.SPRINT.MAX_STAMINA) || 100,
+        sprintActive: false,
+        lastSprintAt: -99999,
+        input: { ax: 0, ay: 0, angle: -Math.PI / 2, firing: false, sprinting: false }
       };
       // Recompute maxShield including unlocked milestone perks
       this.player.maxShield = this.getMaxShield(shipId);
@@ -789,6 +809,7 @@
         inventory: { ...p.inventory },
         quantumBag: { ...(p.quantumBag || {}) },
         unlockedMaps: p.unlockedMaps.slice(),
+        defeatedBosses: (p.defeatedBosses || []).slice(),
         currentMapId: p.currentMapId,
         stats: { ...p.stats },
         unlockedMilestones: p.unlockedMilestones.slice(),
@@ -805,6 +826,11 @@
     }
 
     loadMap(mapId, opts = {}) {
+      this.bossArena = null;
+      this.W = this.SP.WORLD_WIDTH;
+      this.H = this.SP.WORLD_HEIGHT;
+      this.station.x = this.W / 2;
+      this.station.y = this.H / 2;
       this.currentMap = this.getMapDef(mapId);
       this.player.currentMapId = this.currentMap.id;
       if (!this.player.unlockedMaps.includes(this.currentMap.id)) {
@@ -1048,18 +1074,145 @@
       return total;
     }
 
+    enterBossArena(bossId, fromMapId = this.currentMap.id) {
+      const BossEngine = (typeof module !== 'undefined' && module.exports)
+        ? require('../../shared/bossEngine')
+        : root.KosmoBossEngine;
+      const def = this.SP.BOSSES && this.SP.BOSSES[bossId];
+      if (!BossEngine || !def) return { ok: false, reason: 'Unknown boss' };
+
+      const arenaCfg = this.SP.BOSS_ARENA || { width: 1560, height: 1560 };
+      this.W = arenaCfg.width || 1560;
+      this.H = arenaCfg.height || 1560;
+      const engine = new BossEngine(this.CONFIG, bossId, { width: this.W, height: this.H, playerCount: 1 });
+
+      this.minerals.clear();
+      this.asteroids.clear();
+      this.enemies.clear();
+      this.drops.clear();
+      this.projectiles.clear();
+      this.anomalies.clear();
+
+      this.player.x = this.W / 2;
+      this.player.y = Math.min(this.H - 190, Math.round(this.H * 0.78));
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.angle = -Math.PI / 2;
+      this.player.invulnUntil = this.nowMs + 1500;
+
+      this.bossArena = {
+        bossId: def.id,
+        fromMapId,
+        def,
+        engine,
+        victoryHandled: false,
+        portals: []
+      };
+
+      this.events.push({
+        type: 'spBossStart',
+        bossId: def.id,
+        bossName: def.name,
+        role: def.role,
+        colorInt: def.colorInt,
+        x: this.player.x,
+        y: this.player.y
+      });
+      return { ok: true, bossId: def.id, boss: def };
+    }
+
+    damageBoss(amount, knockX = 0, knockY = 0) {
+      if (!this.bossArena || !this.bossArena.engine || !this.bossArena.engine.boss.alive) return false;
+      const killed = this.bossArena.engine.damageBoss(amount, knockX, knockY);
+      if (killed && !this.bossArena.victoryHandled) {
+        this.bossArena.victoryHandled = true;
+        const b = this.bossArena.engine.boss;
+        const def = this.bossArena.def;
+        const p = this.player;
+
+        if (!p.defeatedBosses.includes(def.id)) p.defeatedBosses.push(def.id);
+        if (def.unlocksMapId && !p.unlockedMaps.includes(def.unlocksMapId)) {
+          p.unlockedMaps.push(def.unlocksMapId);
+        }
+        p.money += def.rewardMoney;
+        p.kills += 1;
+        p.stats.wardensKilled = (p.stats.wardensKilled || 0) + 1;
+        this.grantXp(def.rewardXp, b.x, b.y);
+
+        // Rich boss loot drops
+        for (const dropId of def.drops || []) {
+          this.spawnDrop(dropId, dropId === 'quantum_cell' ? 2 : 5, b.x + rand(-36, 36), b.y + rand(-36, 36));
+        }
+
+        // Spawn Victory Advance Portal + Return Portal inside the arena
+        const portals = [];
+        if (def.unlocksMapId) {
+          const nextMap = this.getMapDef(def.unlocksMapId);
+          portals.push({
+            id: 'boss_advance',
+            targetMapId: nextMap.id,
+            x: this.W / 2,
+            y: this.H / 2 - 140,
+            label: `SECTOR ${nextMap.index}: ${nextMap.name.toUpperCase()}`,
+            color: nextMap.accentColor,
+            colorInt: nextMap.accentInt,
+            isVictoryPortal: true
+          });
+        }
+        const fromMap = this.getMapDef(this.bossArena.fromMapId);
+        portals.push({
+          id: 'boss_return',
+          targetMapId: fromMap.id,
+          x: this.W / 2,
+          y: this.H / 2 + 260,
+          label: `RETURN TO SECTOR ${fromMap.index}`,
+          color: fromMap.accentColor,
+          colorInt: fromMap.accentInt,
+          isReturnPortal: true
+        });
+        this.bossArena.portals = portals;
+
+        this.events.push({
+          type: 'explosion',
+          x: b.x,
+          y: b.y,
+          colorInt: def.colorInt
+        });
+        this.events.push({
+          type: 'spBossDefeated',
+          bossId: def.id,
+          bossName: def.name,
+          rewardMoney: def.rewardMoney,
+          rewardXp: def.rewardXp,
+          unlocksMapId: def.unlocksMapId,
+          x: b.x,
+          y: b.y,
+          colorInt: def.colorInt
+        });
+        this.checkMilestones();
+        this.save();
+      }
+      return killed;
+    }
+
     isNearStation() {
+      if (this.bossArena) return false;
       return Math.hypot(this.player.x - this.station.x, this.player.y - this.station.y) <= this.station.dockRadius;
     }
 
     isInSafeZone(x, y) {
+      if (this.bossArena) return false;
       return Math.hypot(x - this.station.x, y - this.station.y) <= this.station.safeZoneRadius;
+    }
+
+    getActivePortals() {
+      return this.bossArena ? this.bossArena.portals : this.currentMap.portals;
     }
 
     getNearestPortal() {
       let best = null;
       let bestDist = this.SP.PORTAL.interactRadius;
-      for (const portal of this.currentMap.portals) {
+      for (const portal of this.getActivePortals()) {
         const d = Math.hypot(this.player.x - portal.x, this.player.y - portal.y);
         if (d <= bestDist) {
           bestDist = d;
@@ -1075,6 +1228,12 @@
       this.player.input.ay = clamp(Number(input.ay) || 0, -1, 1);
       this.player.input.angle = Number(input.angle) || 0;
       this.player.input.firing = Boolean(input.firing);
+      this.player.input.sprinting = Boolean(input.sprinting);
+    }
+
+    isSprintEligible() {
+      const S = this.CONFIG.SPRINT || { SOLO_MAX_LEVEL: 5 };
+      return Boolean(this.player && this.player.alive && this.player.level <= (S.SOLO_MAX_LEVEL || 5));
     }
 
     addInventoryItem(itemId, qty, x, y, source) {
@@ -1167,6 +1326,279 @@
       if (leveled) this.save();
     }
 
+    damageAsteroid(a, rawDamage) {
+      const extractorMult = this.SP.UPGRADES.extractor.levels[this.player.extractorLevel].asteroidDmgMult * (1 + this.getMilestoneBonuses().asteroidDmgPct);
+      a.hp -= Math.round(rawDamage * extractorMult);
+      if (a.hp <= 0) {
+        this.asteroids.delete(a.id);
+        this.player.stats.asteroidsBroken = (this.player.stats.asteroidsBroken || 0) + 1;
+        this.bumpCombo();
+        this.events.push({ type: 'explosion', x: a.x, y: a.y, colorInt: 0xffb84d });
+        const drops = a.size === 'large' ? 4 : a.size === 'medium' ? 3 : 2;
+        for (let i = 0; i < drops; i++) {
+          const pick = pickWeighted(this.currentMap.minerals).type;
+          this.spawnMineral({
+            type: pick,
+            size: a.size === 'large' && i === 0 ? 'large' : 'medium',
+            x: a.x + rand(-24, 24),
+            y: a.y + rand(-24, 24),
+            vx: rand(-75, 75),
+            vy: rand(-75, 75)
+          });
+        }
+        this.grantXp(a.size === 'large' ? 28 : a.size === 'medium' ? 16 : 9, a.x, a.y);
+        this.checkMilestones();
+      }
+    }
+
+    firePiercingBeam({ range, width, damage, knockback = 110, colorInt = 0x00f5d4, mega = false, weaponId = 'prism_laser' }) {
+      const p = this.player;
+      const cos = Math.cos(p.angle);
+      const sin = Math.sin(p.angle);
+      const muzzleDist = this.getShipDef(p.shipId).muzzleOffset || 22;
+      const x1 = p.x + cos * muzzleDist;
+      const y1 = p.y + sin * muzzleDist;
+      const x2 = clamp(x1 + cos * range, 0, this.W);
+      const y2 = clamp(y1 + sin * range, 0, this.H);
+      const halfW = Math.max(6, width * 0.5);
+
+      this.events.push({
+        type: 'laserBeam',
+        playerId: p.id,
+        weaponId,
+        mega: Boolean(mega),
+        x1: Math.round(x1),
+        y1: Math.round(y1),
+        x2: Math.round(x2),
+        y2: Math.round(y2),
+        width,
+        colorInt
+      });
+
+      let hits = 0;
+      for (const e of Array.from(this.enemies.values())) {
+        if (distPointToSegment(e.x, e.y, x1, y1, x2, y2) > e.radius + halfW) continue;
+        const eDef = this.SP.ENEMIES[e.type];
+        let dmg = damage;
+        let kb = knockback;
+        if (eDef && eDef.blades) {
+          const distFromPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+          const isFar = distFromPlayer > eDef.blades.shieldRange;
+          if (isFar || this.nowMs < (e.shieldUntil || 0)) {
+            if (isFar) {
+              e.shieldUntil = this.nowMs + eDef.blades.shieldDurationMs;
+              e.bladeMode = 'shield';
+            }
+            dmg = Math.max(1, Math.round(damage * eDef.blades.shieldDamageMult));
+            kb *= 0.2;
+            this.events.push({ type: 'shieldDeflect', x: e.x, y: e.y });
+          }
+        }
+        this.damageEnemy(e, dmg, cos * kb * 0.4, sin * kb * 0.4);
+        this.events.push({ type: 'hit', x: e.x, y: e.y, colorInt, splashRadius: 0 });
+        hits += 1;
+      }
+
+      for (const an of Array.from(this.anomalies.values())) {
+        if (distPointToSegment(an.x, an.y, x1, y1, x2, y2) > an.radius + halfW) continue;
+        this.damageAnomaly(an, damage);
+        this.events.push({ type: 'hit', x: an.x, y: an.y, colorInt, splashRadius: 0 });
+        hits += 1;
+      }
+
+      if (this.bossArena && this.bossArena.engine && this.bossArena.engine.boss.alive) {
+        const b = this.bossArena.engine.boss;
+        if (distPointToSegment(b.x, b.y, x1, y1, x2, y2) <= b.radius + halfW) {
+          this.damageBoss(damage, cos * knockback * 0.3, sin * knockback * 0.3);
+          this.events.push({ type: 'hit', x: b.x, y: b.y, colorInt, splashRadius: 0 });
+          hits += 1;
+        }
+      }
+
+      for (const a of Array.from(this.asteroids.values())) {
+        if (distPointToSegment(a.x, a.y, x1, y1, x2, y2) > a.radius + halfW) continue;
+        this.damageAsteroid(a, damage);
+        this.events.push({ type: 'hit', x: a.x, y: a.y, colorInt, splashRadius: 0 });
+        hits += 1;
+      }
+      return hits;
+    }
+
+    useAbility(abilityId) {
+      const p = this.player;
+      const ab = this.CONFIG.ABILITIES && this.CONFIG.ABILITIES[abilityId];
+      if (!p || !p.alive || !ab) return { ok: false, reason: 'Invalid ability' };
+      if (!p.abilityCooldowns) p.abilityCooldowns = { dash: 0, mega_beam: 0, arc_lightning: 0, nova_pulse: 0 };
+      const readyAt = p.abilityCooldowns[abilityId] || 0;
+      if (this.nowMs < readyAt) {
+        return { ok: false, reason: `Recharging (${((readyAt - this.nowMs) / 1000).toFixed(1)}s)` };
+      }
+
+      const dmgMult = this.getPlayerDmgMult();
+
+      if (abilityId === 'dash') {
+        let dx = p.input.ax;
+        let dy = p.input.ay;
+        const mag = Math.hypot(dx, dy);
+        if (mag > 0.15) {
+          dx /= mag;
+          dy /= mag;
+        } else {
+          dx = Math.cos(p.angle);
+          dy = Math.sin(p.angle);
+        }
+        const sx = Math.round(p.x);
+        const sy = Math.round(p.y);
+        p.vx = dx * ab.impulse;
+        p.vy = dy * ab.impulse;
+        p.invulnUntil = Math.max(p.invulnUntil || 0, this.nowMs + ab.invulnMs);
+        p.abilityCooldowns.dash = this.nowMs + ab.cooldownMs;
+        this.events.push({
+          type: 'dashBurst',
+          playerId: p.id,
+          x: sx,
+          y: sy,
+          dx: Number(dx.toFixed(3)),
+          dy: Number(dy.toFixed(3)),
+          colorInt: ab.colorInt
+        });
+        return { ok: true, abilityId, cooldownMs: ab.cooldownMs };
+      }
+
+      if (abilityId === 'mega_beam') {
+        p.vx -= Math.cos(p.angle) * ab.recoil;
+        p.vy -= Math.sin(p.angle) * ab.recoil;
+        p.abilityCooldowns.mega_beam = this.nowMs + ab.cooldownMs;
+        const hits = this.firePiercingBeam({
+          range: ab.range,
+          width: ab.width,
+          damage: Math.round(ab.damage * dmgMult),
+          knockback: 260,
+          colorInt: ab.colorInt,
+          mega: true,
+          weaponId: 'mega_beam'
+        });
+        return { ok: true, abilityId, hits, cooldownMs: ab.cooldownMs };
+      }
+
+      if (abilityId === 'arc_lightning') {
+        const candidates = [];
+        if (this.bossArena && this.bossArena.engine && this.bossArena.engine.boss.alive) {
+          const b = this.bossArena.engine.boss;
+          candidates.push({ kind: 'boss', ref: b, x: b.x, y: b.y });
+        }
+        for (const e of this.enemies.values()) candidates.push({ kind: 'enemy', ref: e, x: e.x, y: e.y });
+        for (const an of this.anomalies.values()) candidates.push({ kind: 'anomaly', ref: an, x: an.x, y: an.y });
+        for (const a of this.asteroids.values()) candidates.push({ kind: 'asteroid', ref: a, x: a.x, y: a.y });
+
+        const hitSet = new Set();
+        const segments = [];
+        let curX = p.x;
+        let curY = p.y;
+        let curRange = ab.range;
+        let curDmg = ab.damage * dmgMult;
+
+        for (let hop = 0; hop < ab.maxTargets; hop++) {
+          let best = null;
+          let bestDist = curRange;
+          for (const c of candidates) {
+            if (hitSet.has(c)) continue;
+            const d = Math.hypot(c.x - curX, c.y - curY);
+            const scoreDist = c.kind === 'asteroid' ? d : d * 0.72;
+            if (d <= curRange && scoreDist < bestDist) {
+              bestDist = scoreDist;
+              best = c;
+            }
+          }
+          if (!best) break;
+          hitSet.add(best);
+          segments.push({ x1: Math.round(curX), y1: Math.round(curY), x2: Math.round(best.x), y2: Math.round(best.y) });
+          if (best.kind === 'boss') {
+            this.damageBoss(Math.round(curDmg), (best.x - curX) * 0.15, (best.y - curY) * 0.15);
+          } else if (best.kind === 'enemy') {
+            this.damageEnemy(best.ref, Math.round(curDmg), (best.x - curX) * 0.25, (best.y - curY) * 0.25);
+          } else if (best.kind === 'anomaly') {
+            this.damageAnomaly(best.ref, Math.round(curDmg));
+          } else {
+            this.damageAsteroid(best.ref, Math.round(curDmg));
+          }
+          this.events.push({ type: 'hit', x: Math.round(best.x), y: Math.round(best.y), colorInt: ab.colorInt, splashRadius: 0 });
+          curX = best.x;
+          curY = best.y;
+          curRange = ab.hopRange;
+          curDmg *= ab.decay;
+        }
+
+        if (segments.length === 0) return { ok: false, reason: 'No target in range' };
+        p.abilityCooldowns.arc_lightning = this.nowMs + ab.cooldownMs;
+        this.events.push({
+          type: 'chainLightning',
+          playerId: p.id,
+          x: Math.round(p.x),
+          y: Math.round(p.y),
+          segments,
+          colorInt: ab.colorInt
+        });
+        return { ok: true, abilityId, hits: segments.length, cooldownMs: ab.cooldownMs };
+      }
+
+      if (abilityId === 'nova_pulse') {
+        p.abilityCooldowns.nova_pulse = this.nowMs + ab.cooldownMs;
+        const dmg = Math.round(ab.damage * dmgMult);
+        let hits = 0;
+        if (this.bossArena && this.bossArena.engine && this.bossArena.engine.boss.alive) {
+          const b = this.bossArena.engine.boss;
+          if (Math.hypot(b.x - p.x, b.y - p.y) <= ab.radius + b.radius) {
+            this.damageBoss(dmg, 0, 0);
+            hits += 1;
+          }
+        }
+        for (const e of Array.from(this.enemies.values())) {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d > ab.radius + e.radius) continue;
+          const nx = (e.x - p.x) / Math.max(1, d);
+          const ny = (e.y - p.y) / Math.max(1, d);
+          this.damageEnemy(e, dmg, nx * ab.knockback, ny * ab.knockback);
+          hits += 1;
+        }
+        for (const an of Array.from(this.anomalies.values())) {
+          if (Math.hypot(an.x - p.x, an.y - p.y) <= ab.radius + an.radius) {
+            this.damageAnomaly(an, dmg);
+            hits += 1;
+          }
+        }
+        for (const a of Array.from(this.asteroids.values())) {
+          const d = Math.hypot(a.x - p.x, a.y - p.y);
+          if (d > ab.radius + a.radius) continue;
+          const nx = (a.x - p.x) / Math.max(1, d);
+          const ny = (a.y - p.y) / Math.max(1, d);
+          a.vx += nx * 170;
+          a.vy += ny * 170;
+          this.damageAsteroid(a, dmg);
+          hits += 1;
+        }
+        let erased = 0;
+        for (const [pid, pr] of Array.from(this.projectiles.entries())) {
+          if (pr.owner !== 'enemy') continue;
+          if (Math.hypot(pr.x - p.x, pr.y - p.y) <= ab.radius) {
+            this.projectiles.delete(pid);
+            erased += 1;
+          }
+        }
+        this.events.push({
+          type: 'novaPulse',
+          playerId: p.id,
+          x: Math.round(p.x),
+          y: Math.round(p.y),
+          radius: ab.radius,
+          colorInt: ab.colorInt
+        });
+        return { ok: true, abilityId, hits, erased, cooldownMs: ab.cooldownMs };
+      }
+
+      return { ok: false, reason: 'Unknown ability' };
+    }
+
     firePlayerWeapon() {
       const p = this.player;
       const lv = p.weaponLevels[p.weapon] || 1;
@@ -1175,6 +1607,18 @@
       p.lastFireAt = this.nowMs;
 
       const dmgMult = this.getPlayerDmgMult();
+      if (stats.isBeam) {
+        this.firePiercingBeam({
+          range: stats.beamRange || 560,
+          width: (stats.beamWidth || 11) + (lv - 1) * 1.5,
+          damage: Math.round(stats.damage * dmgMult),
+          knockback: stats.knockback || 110,
+          colorInt: stats.colorInt,
+          mega: false,
+          weaponId: stats.id
+        });
+        return;
+      }
       const muzzleDist = this.getShipDef(p.shipId).muzzleOffset || 22;
       const pellets = stats.pellets || 1;
       const perpX = -Math.sin(p.angle);
@@ -1228,10 +1672,13 @@
       if (this.isNearStation()) return; // Docking bay is completely safe
 
       let remaining = Math.round(amount);
+      if (remaining > 0) {
+        // ANY incoming damage resets the shield recharge timer!
+        p.lastShieldHitAt = this.nowMs;
+      }
       if (p.shield > 0 && remaining > 0) {
         const absorbed = Math.min(p.shield, remaining);
         p.shield = Math.max(0, p.shield - absorbed);
-        p.lastShieldHitAt = this.nowMs;
         remaining -= absorbed;
         this.events.push({
           type: 'spShieldHit',
@@ -1241,6 +1688,7 @@
           y: p.y
         });
         if (p.shield <= 0) {
+          p.shieldBroken = true;
           this.events.push({
             type: 'spShieldBreak',
             playerId: p.id,
@@ -1344,10 +1792,6 @@
 
       const p = this.player;
       if (p.alive) {
-        const speedMult = this.getEffectiveSpeedMult();
-        const accel = this.CONFIG.SHIP.ACCEL * speedMult;
-        const maxSpeed = this.CONFIG.SHIP.MAX_SPEED * speedMult;
-
         let ax = p.input.ax;
         let ay = p.input.ay;
         const mag = Math.hypot(ax, ay);
@@ -1356,15 +1800,37 @@
           ay /= mag;
         }
 
+        const S = this.CONFIG.SPRINT || { SPEED_MULT: 1.42, ACCEL_MULT: 1.45, MAX_STAMINA: 100, DRAIN_PER_SEC: 34, REGEN_PER_SEC: 22, REGEN_DELAY_MS: 800 };
+        const sprintEligible = this.isSprintEligible();
+        const wantsSprint = Boolean(p.input.sprinting) && sprintEligible && mag > 0.1;
+        if (wantsSprint && (p.sprintStamina || 0) > 1) {
+          p.sprintActive = true;
+          p.sprintStamina = Math.max(0, (p.sprintStamina || 0) - S.DRAIN_PER_SEC * dt);
+          p.lastSprintAt = this.nowMs;
+        } else {
+          p.sprintActive = false;
+          if (this.nowMs - (p.lastSprintAt || -99999) >= S.REGEN_DELAY_MS) {
+            p.sprintStamina = Math.min(S.MAX_STAMINA, (p.sprintStamina || 0) + S.REGEN_PER_SEC * dt);
+          }
+        }
+
+        const baseSpeedMult = this.getEffectiveSpeedMult();
+        const accel = this.CONFIG.SHIP.ACCEL * baseSpeedMult * (p.sprintActive ? S.ACCEL_MULT : 1);
+        const maxSpeed = this.CONFIG.SHIP.MAX_SPEED * baseSpeedMult * (p.sprintActive ? S.SPEED_MULT : 1);
+
         p.vx += ax * accel * dt;
         p.vy += ay * accel * dt;
         p.vx *= Math.pow(this.CONFIG.SHIP.DRAG, dt * 60);
         p.vy *= Math.pow(this.CONFIG.SHIP.DRAG, dt * 60);
 
         const spd = Math.hypot(p.vx, p.vy);
-        if (spd > maxSpeed) {
-          p.vx = (p.vx / spd) * maxSpeed;
-          p.vy = (p.vy / spd) * maxSpeed;
+        const dashCd = (this.CONFIG.ABILITIES && this.CONFIG.ABILITIES.dash && this.CONFIG.ABILITIES.dash.cooldownMs) || 5500;
+        const dashImpulse = (this.CONFIG.ABILITIES && this.CONFIG.ABILITIES.dash && this.CONFIG.ABILITIES.dash.impulse) || 920;
+        const dashing = p.abilityCooldowns && this.nowMs < (p.abilityCooldowns.dash || 0) && (this.nowMs - ((p.abilityCooldowns.dash || 0) - dashCd)) < 450;
+        const speedCap = dashing ? dashImpulse : maxSpeed;
+        if (spd > speedCap) {
+          p.vx = (p.vx / spd) * speedCap;
+          p.vy = (p.vy / spd) * speedCap;
         }
 
         p.x = clamp(p.x + p.vx * dt, 30, this.W - 30);
@@ -1385,13 +1851,19 @@
           }
         }
 
-        // Automatic per-second shield regeneration (faster while docked!)
+        // Automatic per-second shield regeneration (strict out-of-combat delay + reboot penalty on break!)
         if (p.shield < p.maxShield) {
           const regenPerSec = this.getShieldRegenPerSec();
+          const regenDelay = p.shieldBroken
+            ? (this.SP.SHIELD.BREAK_DELAY_MS || 8000)
+            : (this.SP.SHIELD.REGEN_DELAY_MS || 5500);
           if (nearStation) {
+            p.shieldBroken = false;
             p.shield = Math.min(p.maxShield, p.shield + regenPerSec * this.SP.SHIELD.STATION_REGEN_MULT * dt);
-          } else if (this.nowMs - p.lastShieldHitAt >= this.SP.SHIELD.REGEN_DELAY_MS) {
-            p.shield = Math.min(p.maxShield, p.shield + regenPerSec * dt);
+          } else if (this.nowMs - p.lastShieldHitAt >= regenDelay) {
+            p.shieldBroken = false;
+            const arenaMult = this.bossArena ? (this.SP.SHIELD.BOSS_REGEN_MULT || 0.5) : 1.0;
+            p.shield = Math.min(p.maxShield, p.shield + regenPerSec * arenaMult * dt);
           }
         }
 
@@ -1667,7 +2139,79 @@
         }
       }
 
-      // Dynamic Cosmic Anomalies drift, expire & spawn
+      // Boss Arena update (if fighting a Gatekeeper Boss)
+      if (this.bossArena && this.bossArena.engine && this.bossArena.engine.boss.alive) {
+        this.bossArena.engine.update(dt, this.nowMs, [p], {
+          spawnProjectile: (opts) => {
+            const id = this.nextId++;
+            this.projectiles.set(id, {
+              id,
+              owner: 'enemy',
+              weaponId: 'enemy',
+              x: opts.x,
+              y: opts.y,
+              vx: Math.cos(opts.angle) * opts.speed,
+              vy: Math.sin(opts.angle) * opts.speed,
+              angle: opts.angle,
+              radius: opts.radius || 6,
+              damage: opts.damage,
+              colorInt: opts.colorInt,
+              sourceName: opts.sourceName,
+              life: 0,
+              maxLife: opts.maxLife || 2.6
+            });
+            this.events.push({ type: 'enemyShoot', x: opts.x, y: opts.y, colorInt: opts.colorInt });
+          },
+          fireBeam: (opts) => {
+            this.events.push({
+              type: 'laserBeam',
+              mega: true,
+              x1: Math.round(opts.x1),
+              y1: Math.round(opts.y1),
+              x2: Math.round(opts.x2),
+              y2: Math.round(opts.y2),
+              width: opts.width || 24,
+              colorInt: opts.colorInt || 0xff4757
+            });
+            if (p.alive && distPointToSegment(p.x, p.y, opts.x1, opts.y1, opts.x2, opts.y2) <= this.CONFIG.SHIP.RADIUS + (opts.width || 24) * 0.5) {
+              this.damagePlayer(opts.damage, `Vaporized by ${opts.sourceName}`);
+            }
+          },
+          detonateCircle: (opts) => {
+            this.events.push({
+              type: 'novaPulse',
+              x: Math.round(opts.x),
+              y: Math.round(opts.y),
+              radius: opts.radius,
+              colorInt: opts.colorInt || 0xff4757
+            });
+            if (p.alive && Math.hypot(p.x - opts.x, p.y - opts.y) <= opts.radius + this.CONFIG.SHIP.RADIUS) {
+              this.damagePlayer(opts.damage, `Blasted by ${opts.sourceName}`);
+            }
+          },
+          damagePlayer: (pl, amount, kx, ky, cause) => {
+            pl.vx += kx;
+            pl.vy += ky;
+            this.damagePlayer(amount, cause);
+          },
+          pullPlayer: (pl, fx, fy) => {
+            pl.vx += fx;
+            pl.vy += fy;
+          },
+          onPhase2: (info) => {
+            this.events.push({
+              type: 'spBossPhase2',
+              x: info.x,
+              y: info.y,
+              name: info.name,
+              colorInt: info.colorInt
+            });
+          },
+          pushEvent: (ev) => this.events.push(ev)
+        });
+      }
+
+      // Dynamic Cosmic Anomalies drift, expire & spawn (normal sectors only)
       for (const an of this.anomalies.values()) {
         an.life += dt;
         an.x += an.vx * dt;
@@ -1676,7 +2220,7 @@
         if (an.y < 120 || an.y > this.H - 120) an.vy *= -1;
         if (an.life >= an.maxLife) this.anomalies.delete(an.id);
       }
-      if (this.anomalies.size === 0 && this.SP.ANOMALIES) {
+      if (!this.bossArena && this.anomalies.size === 0 && this.SP.ANOMALIES) {
         this.anomalyTimer -= dt;
         if (this.anomalyTimer <= 0) {
           const [minI, maxI] = this.SP.ANOMALIES.spawnIntervalRange || [48, 68];
@@ -1704,7 +2248,16 @@
 
         let consumed = false;
         if (pr.owner === 'player') {
-          for (const e of this.enemies.values()) {
+          if (this.bossArena && this.bossArena.engine && this.bossArena.engine.boss.alive) {
+            const b = this.bossArena.engine.boss;
+            if (Math.hypot(pr.x - b.x, pr.y - b.y) <= b.radius + pr.radius) {
+              const kb = pr.knockback || 0;
+              this.damageBoss(pr.damage, Math.cos(pr.angle) * kb * 0.2, Math.sin(pr.angle) * kb * 0.2);
+              this.events.push({ type: 'hit', x: pr.x, y: pr.y, colorInt: pr.colorInt, splashRadius: pr.splashRadius || 0 });
+              consumed = true;
+            }
+          }
+          if (!consumed) for (const e of this.enemies.values()) {
             if (Math.hypot(pr.x - e.x, pr.y - e.y) <= e.radius + pr.radius) {
               const eDef = this.SP.ENEMIES[e.type];
               let dmg = pr.damage;
@@ -1786,15 +2339,17 @@
         if (consumed) this.projectiles.delete(pr.id);
       }
 
-      // Respawn minerals, asteroids, and patrolling enemies smoothly
-      while (this.minerals.size < this.SP.MAX_MINERALS) this.spawnMineral();
-      while (this.asteroids.size < this.currentMap.asteroidCount) this.spawnAsteroid();
-      this.enemyRespawnTimer += dt;
-      if (this.enemyRespawnTimer >= 4.5) {
-        this.enemyRespawnTimer = 0;
-        if (this.enemies.size < this.currentMap.enemyCount + 1) {
-          const hasWarden = Array.from(this.enemies.values()).some((e) => e.isWarden);
-          this.spawnEnemy({ isWarden: !hasWarden });
+      // Respawn minerals, asteroids, and patrolling enemies smoothly (normal sectors only)
+      if (!this.bossArena) {
+        while (this.minerals.size < this.SP.MAX_MINERALS) this.spawnMineral();
+        while (this.asteroids.size < this.currentMap.asteroidCount) this.spawnAsteroid();
+        this.enemyRespawnTimer += dt;
+        if (this.enemyRespawnTimer >= 4.5) {
+          this.enemyRespawnTimer = 0;
+          if (this.enemies.size < this.currentMap.enemyCount + 1) {
+            const hasWarden = Array.from(this.enemies.values()).some((e) => e.isWarden);
+            this.spawnEnemy({ isWarden: !hasWarden });
+          }
         }
       }
     }
@@ -2108,12 +2663,37 @@
     }
 
     warpThroughPortal(portalId = null) {
+      const portals = this.getActivePortals();
       const portal = portalId
-        ? this.currentMap.portals.find((pt) => pt.id === portalId)
+        ? portals.find((pt) => pt.id === portalId)
         : this.getNearestPortal();
       if (!portal) return { ok: false, reason: 'Move closer to a warp portal' };
       if (Math.hypot(this.player.x - portal.x, this.player.y - portal.y) > this.SP.PORTAL.interactRadius) {
         return { ok: false, reason: 'Too far from warp portal' };
+      }
+
+      // Leaving a cleared Boss Arena via Victory or Return portal
+      if (this.bossArena) {
+        const fromMapId = this.bossArena.fromMapId;
+        const targetMap = this.getMapDef(portal.targetMapId);
+        const isReturn = Boolean(portal.isReturnPortal);
+        this.loadMap(targetMap.id, isReturn ? { spawnNearStation: true } : { arrivalFromMapId: fromMapId, spawnNearStation: false });
+        this.save();
+        this.events.push({
+          type: 'spWarp',
+          mapId: targetMap.id,
+          mapName: targetMap.name,
+          index: targetMap.index,
+          colorInt: targetMap.accentInt,
+          x: this.player.x,
+          y: this.player.y
+        });
+        return { ok: true, mapId: targetMap.id, map: targetMap };
+      }
+
+      // Gatekeeper Boss check: if boss not yet defeated (or bossOnly portal), enter parallel Boss Arena!
+      if (portal.bossId && (portal.bossOnly || !(this.player.defeatedBosses || []).includes(portal.bossId))) {
+        return this.enterBossArena(portal.bossId, this.currentMap.id);
       }
 
       const fromMapId = this.currentMap.id;
@@ -2134,6 +2714,10 @@
 
     respawnAtBase() {
       const p = this.player;
+      if (this.bossArena) {
+        const returnMap = this.bossArena.fromMapId || p.currentMapId || 'sector_1';
+        this.loadMap(returnMap, { spawnNearStation: true });
+      }
       p.alive = true;
       p.maxHp = this.getLevelMaxHp(p.level, p.hullLevel, p.shipId);
       p.hp = p.maxHp;
@@ -2144,6 +2728,7 @@
       p.vx = 0;
       p.vy = 0;
       p.invulnUntil = this.nowMs + 1800;
+      p.abilityCooldowns = { dash: 0, mega_beam: 0, arc_lightning: 0, nova_pulse: 0 };
       this.deathStats = null;
       this.save();
     }
@@ -2155,7 +2740,10 @@
       const damageWait = p.lastDamageAt > 0
         ? Math.max(0, this.CONFIG.SHIP.REPAIR_NO_DAMAGE_MS - (this.nowMs - p.lastDamageAt))
         : 0;
-      const shieldRegenDelayMs = Math.max(0, this.SP.SHIELD.REGEN_DELAY_MS - (this.nowMs - p.lastShieldHitAt));
+      const activeShieldDelay = p.shieldBroken
+        ? (this.SP.SHIELD.BREAK_DELAY_MS || 8000)
+        : (this.SP.SHIELD.REGEN_DELAY_MS || 5500);
+      const shieldRegenDelayMs = Math.max(0, activeShieldDelay - (this.nowMs - p.lastShieldHitAt));
       const shieldRegenPerSec = this.getShieldRegenPerSec();
       const nearStation = this.isNearStation();
       const nearPortal = this.getNearestPortal();
@@ -2201,7 +2789,17 @@
         shieldActive: false,
         shieldEligible: false,
         shieldCooldownMs: 0,
-        shieldThreshold: 0
+        shieldThreshold: 0,
+        abilityCooldowns: {
+          dash: Math.max(0, ((p.abilityCooldowns && p.abilityCooldowns.dash) || 0) - this.nowMs),
+          mega_beam: Math.max(0, ((p.abilityCooldowns && p.abilityCooldowns.mega_beam) || 0) - this.nowMs),
+          arc_lightning: Math.max(0, ((p.abilityCooldowns && p.abilityCooldowns.arc_lightning) || 0) - this.nowMs),
+          nova_pulse: Math.max(0, ((p.abilityCooldowns && p.abilityCooldowns.nova_pulse) || 0) - this.nowMs)
+        },
+        sprintEligible: this.isSprintEligible(),
+        sprintActive: Boolean(p.sprintActive),
+        sprintStamina: Math.round(p.sprintStamina || 0),
+        sprintMaxStamina: (this.CONFIG.SPRINT && this.CONFIG.SPRINT.MAX_STAMINA) || 100
       };
 
       const npc = this.getStationNpc(this.currentMap.id);
@@ -2241,15 +2839,33 @@
         enemies: Array.from(this.enemies.values()),
         anomalies: Array.from(this.anomalies.values()),
         drops: Array.from(this.drops.values()),
-        station: this.station,
-        portals: this.currentMap.portals.map((pt) => ({
-          ...pt,
-          recommendedLevel: this.getMapDef(pt.targetMapId).recommendedLevel,
-          targetName: this.getMapDef(pt.targetMapId).name
-        })),
+        station: this.bossArena ? null : this.station,
+        portals: this.getActivePortals().map((pt) => {
+          const bossDef = pt.bossId && this.SP.BOSSES ? this.SP.BOSSES[pt.bossId] : null;
+          const needsBoss = Boolean(bossDef && (pt.bossOnly || !(p.defeatedBosses || []).includes(pt.bossId)));
+          return {
+            ...pt,
+            recommendedLevel: bossDef && needsBoss ? bossDef.recommendedLevel : this.getMapDef(pt.targetMapId).recommendedLevel,
+            targetName: bossDef && needsBoss ? `BOSS: ${bossDef.name}` : this.getMapDef(pt.targetMapId).name,
+            needsBoss,
+            bossName: bossDef ? bossDef.name : null
+          };
+        }),
+        boss: this.bossArena && this.bossArena.engine ? this.bossArena.engine.getSnapshot() : null,
         events: this.events,
         singleplayer: {
-          map: this.currentMap,
+          map: this.bossArena
+            ? {
+                ...this.currentMap,
+                id: `boss_arena_${this.bossArena.bossId}`,
+                name: `BOSS ARENA: ${this.bossArena.def.name}`,
+                bgTheme: null,
+                accentColor: this.bossArena.def.color,
+                accentInt: this.bossArena.def.colorInt
+              }
+            : this.currentMap,
+          inBossArena: Boolean(this.bossArena),
+          defeatedBosses: (p.defeatedBosses || []).slice(),
           shipName: ship.name,
           effectiveSpeedPct: Math.round(this.getEffectiveSpeedMult() * 100),
           shield: Math.round(p.shield),
@@ -2270,11 +2886,17 @@
           quantumBagUsed: this.getQuantumBagUsed(),
           quantumBagMax: this.getQuantumBagMax(),
           nearStation,
-          nearPortal: nearPortal ? {
-            ...nearPortal,
-            recommendedLevel: this.getMapDef(nearPortal.targetMapId).recommendedLevel,
-            targetName: this.getMapDef(nearPortal.targetMapId).name
-          } : null,
+          nearPortal: nearPortal ? (() => {
+            const bossDef = nearPortal.bossId && this.SP.BOSSES ? this.SP.BOSSES[nearPortal.bossId] : null;
+            const needsBoss = Boolean(!this.bossArena && bossDef && (nearPortal.bossOnly || !(p.defeatedBosses || []).includes(nearPortal.bossId)));
+            return {
+              ...nearPortal,
+              recommendedLevel: bossDef && needsBoss ? bossDef.recommendedLevel : this.getMapDef(nearPortal.targetMapId).recommendedLevel,
+              targetName: bossDef && needsBoss ? `BOSS: ${bossDef.name}` : this.getMapDef(nearPortal.targetMapId).name,
+              needsBoss,
+              bossName: bossDef ? bossDef.name : null
+            };
+          })() : null,
           unlockedMaps: p.unlockedMaps.slice(),
           combo: {
             count: this.comboCount,

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=0.5.0" />
+  <link rel="stylesheet" href="/style.css?v=0.7.0" />
 </head>
 <body>
   <!-- Fullscreen PixiJS Dark-Space Viewport -->
@@ -35,9 +35,10 @@
     </div>
 
     <div class="launch-panel">
-      <div class="mode-selector" role="tablist" aria-label="Game Mode">
+      <div class="mode-selector mode-3" role="tablist" aria-label="Game Mode">
         <button id="mode-mp" class="mode-tab active" type="button" role="tab" aria-selected="true">MULTIPLAYER .IO</button>
-        <button id="mode-sp" class="mode-tab" type="button" role="tab" aria-selected="false">SOLO EXPEDITION</button>
+        <button id="mode-coop" class="mode-tab" type="button" role="tab" aria-selected="false">STORY ONLINE</button>
+        <button id="mode-sp" class="mode-tab" type="button" role="tab" aria-selected="false">STORY OFFLINE</button>
       </div>
 
       <div id="account-strip" class="account-strip">
@@ -146,7 +147,36 @@
       </div>
     </div>
 
-    <!-- Top Center: Event & Kill Feed -->
+    <!-- Top Center: Boss Health Bar + Co-op Boss Invite + Event Feed -->
+    <div id="boss-hud" class="boss-hud hidden">
+      <div class="boss-hud-top">
+        <div>
+          <span id="boss-hud-name" class="boss-hud-name">SOLAR ARCHON</span>
+          <span id="boss-hud-role" class="boss-hud-role">RANGED SIEGE ARTILLERY</span>
+        </div>
+        <div class="boss-hud-right">
+          <span id="boss-hud-phase" class="boss-badge">PHASE 1</span>
+          <span id="boss-hud-coop" class="boss-badge coop">SOLO</span>
+          <button id="btn-boss-invite" class="btn-boss-invite hidden" type="button">INVITE ALLIES</button>
+        </div>
+      </div>
+      <div class="boss-hp-track">
+        <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%;"></div>
+        <span id="boss-hp-text" class="boss-hp-text">960 / 960</span>
+      </div>
+    </div>
+
+    <div id="coop-invite-toast" class="coop-invite-toast hidden">
+      <div class="coop-invite-text">
+        <strong id="coop-invite-title">⚔ BOSS INVITE</strong>
+        <span id="coop-invite-sub">PILOT challenged SOLAR ARCHON</span>
+      </div>
+      <div class="coop-invite-actions">
+        <button id="btn-coop-accept" class="wc-btn buy" type="button">JOIN FIGHT</button>
+        <button id="btn-coop-dismiss" class="btn-icon" type="button">&times;</button>
+      </div>
+    </div>
+
     <div id="event-feed" class="event-feed"></div>
 
     <!-- Top Right: Leaderboard (MP) -->
@@ -179,8 +209,20 @@
       <div id="sp-contracts-mini" class="sp-contracts-mini hidden"></div>
     </div>
 
-    <!-- Bottom Left: Separated Patch Hull Quick-Heal + Hint -->
+    <!-- Bottom Left: Low-Level Sprint + Patch Hull Quick-Heal + Hint -->
     <div class="hud-bottom-left">
+      <button id="btn-sprint" class="btn-sprint ready hidden" type="button" title="Hold [SHIFT] or tap to toggle Low-Level Sprint Boost">
+        <div class="heal-row">
+          <span class="keycap sprint-key">SHIFT</span>
+          <span class="heal-name">SPRINT BOOST</span>
+          <span id="sprint-state" class="sprint-state">READY</span>
+        </div>
+        <div id="sprint-sub" class="heal-sub">ROOKIE BOOST &bull; +42% SPEED</div>
+        <div class="heal-bar-track">
+          <div id="sprint-bar" class="sprint-bar-fill" style="width: 100%;"></div>
+        </div>
+      </button>
+
       <button id="btn-hud-heal" class="btn-hud-heal ready" type="button">
         <div class="heal-row">
           <span class="keycap heal-key">Q</span>
@@ -193,13 +235,14 @@
         </div>
       </button>
       <div class="hud-hint">
-        <b>1-5</b> EQUIP &bull; <b>2x KEY</b> UPGRADE WEAPON &bull; <b>HOVER</b> SCAN
+        <b>SPC/R/C/V</b> ABILITIES &bull; <b>1-6</b> WEAPONS &bull; <b>2x+E</b> UPGRADE
       </div>
     </div>
 
-    <!-- Bottom Center: Space-Tech Weapon Hotbar + Separated Upgrade Square -->
+    <!-- Bottom Center: Active Abilities + Space-Tech Weapon Hotbar + Separated Upgrade Square -->
     <div id="weapon-hotbar-wrap" class="hotbar-wrap">
       <button id="context-action-pill" class="context-action-pill hidden" type="button">[F] DOCK AT ISS BASE</button>
+      <div id="ability-bar" class="ability-bar"></div>
       <div id="hotbar-label" class="hotbar-label">PULSE LASER</div>
       <div class="hotbar-row">
         <div id="weapon-hotbar" class="weapon-hotbar"></div>
@@ -435,17 +478,18 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/pixi/pixi.min.js"></script>
-  <script src="/shared/config.js?v=0.5.0"></script>
-  <script src="/js/backdrops.js?v=0.5.0"></script>
-  <script src="/js/sprites.js?v=0.5.0"></script>
-  <script src="/js/npcs.js?v=0.5.0"></script>
-  <script src="/js/singleplayerWorld.js?v=0.5.0"></script>
-  <script src="/js/renderer.js?v=0.5.0"></script>
-  <script src="/js/controls.js?v=0.5.0"></script>
-  <script src="/js/music.js?v=0.5.0"></script>
-  <script src="/js/sfx.js?v=0.5.0"></script>
-  <script src="/js/mobile-env.js?v=0.5.0"></script>
-  <script src="/js/auth.js?v=0.5.0"></script>
-  <script src="/js/main.js?v=0.5.0"></script>
+  <script src="/shared/config.js?v=0.7.0"></script>
+  <script src="/shared/bossEngine.js?v=0.7.0"></script>
+  <script src="/js/backdrops.js?v=0.7.0"></script>
+  <script src="/js/sprites.js?v=0.7.0"></script>
+  <script src="/js/npcs.js?v=0.7.0"></script>
+  <script src="/js/singleplayerWorld.js?v=0.7.0"></script>
+  <script src="/js/renderer.js?v=0.7.0"></script>
+  <script src="/js/controls.js?v=0.7.0"></script>
+  <script src="/js/music.js?v=0.7.0"></script>
+  <script src="/js/sfx.js?v=0.7.0"></script>
+  <script src="/js/mobile-env.js?v=0.7.0"></script>
+  <script src="/js/auth.js?v=0.7.0"></script>
+  <script src="/js/main.js?v=0.7.0"></script>
 </body>
 </html>

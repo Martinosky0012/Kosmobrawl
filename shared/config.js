@@ -266,6 +266,26 @@
         colorInt: 0x5ef2ff,
         desc: 'High-velocity slug with heavy impact.'
       },
+      prism_laser: {
+        id: 'prism_laser',
+        name: 'Prism Beam',
+        price: 1600,
+        isBeam: true,
+        beamRange: 560,
+        beamWidth: 11,
+        damage: 58,
+        fireRateMs: 360,
+        projectileSpeed: 2000,
+        projectileRadius: 6,
+        lifetimeMs: 220,
+        pellets: 1,
+        spread: 0,
+        parallelOffset: 0,
+        knockback: 110,
+        color: '#00f5d4',
+        colorInt: 0x00f5d4,
+        desc: 'Instant piercing plasma beam that slices through multiple targets.'
+      },
       uranium: {
         id: 'uranium',
         name: 'Uranium Plasma',
@@ -284,6 +304,70 @@
         colorInt: 0x7dff3a,
         desc: 'Radioactive orbs that burst on impact.'
       }
+    },
+
+    ABILITIES: {
+      dash: {
+        id: 'dash',
+        keyLabel: 'SPC',
+        name: 'Warp Dash',
+        cooldownMs: 5500,
+        impulse: 920,
+        invulnMs: 340,
+        color: '#5ef2ff',
+        colorInt: 0x5ef2ff,
+        desc: 'Explosive phase-dash burst with brief invulnerability.'
+      },
+      mega_beam: {
+        id: 'mega_beam',
+        keyLabel: 'R',
+        name: 'Solar Beam',
+        cooldownMs: 11000,
+        range: 820,
+        width: 34,
+        damage: 135,
+        recoil: 260,
+        color: '#ffd23f',
+        colorInt: 0xffd23f,
+        desc: 'Giant piercing hyper-laser that vaporizes everything in line.'
+      },
+      arc_lightning: {
+        id: 'arc_lightning',
+        keyLabel: 'C',
+        name: 'Arc Storm',
+        cooldownMs: 9000,
+        range: 440,
+        hopRange: 250,
+        maxTargets: 4,
+        damage: 68,
+        decay: 0.84,
+        color: '#b968ff',
+        colorInt: 0xb968ff,
+        desc: 'Chain lightning bolt jumping across up to 4 nearby targets.'
+      },
+      nova_pulse: {
+        id: 'nova_pulse',
+        keyLabel: 'V',
+        name: 'Nova Pulse',
+        cooldownMs: 12000,
+        radius: 255,
+        damage: 85,
+        knockback: 460,
+        color: '#ff4d94',
+        colorInt: 0xff4d94,
+        desc: 'Shockwave ring that blasts foes away and erases enemy bullets.'
+      }
+    },
+
+    SPRINT: {
+      SOLO_MAX_LEVEL: 5,
+      MP_MAX_WORTH: 1200,
+      SPEED_MULT: 1.42,
+      ACCEL_MULT: 1.45,
+      MAX_STAMINA: 100,
+      DRAIN_PER_SEC: 34,
+      REGEN_PER_SEC: 22,
+      REGEN_DELAY_MS: 800
     },
 
     SINGLEPLAYER: {
@@ -312,8 +396,10 @@
         dmgPctPerLevel: 0.06
       },
       SHIELD: {
-        REGEN_DELAY_MS: 2200,
-        STATION_REGEN_MULT: 3.0
+        REGEN_DELAY_MS: 5500,
+        BREAK_DELAY_MS: 8000,
+        BOSS_REGEN_MULT: 0.50,
+        STATION_REGEN_MULT: 3.5
       },
       SHIPS: {
         scout: {
@@ -323,7 +409,7 @@
           baseHp: 100,
           speedMult: 1.00,
           baseShield: 30,
-          baseShieldRegen: 3,
+          baseShieldRegen: 2,
           scale: 1.18,
           desc: 'Balanced starter starfighter with a light energy deflector.'
         },
@@ -334,7 +420,7 @@
           baseHp: 145,
           speedMult: 1.14,
           baseShield: 65,
-          baseShieldRegen: 5,
+          baseShieldRegen: 3,
           scale: 1.24,
           desc: 'Swept-wing dart built for rapid ore runs and fast flanking.'
         },
@@ -344,8 +430,8 @@
           price: 1200,
           baseHp: 190,
           speedMult: 1.32,
-          baseShield: 110,
-          baseShieldRegen: 8,
+          baseShield: 105,
+          baseShieldRegen: 4,
           scale: 0.62,
           shieldRadius: 40,
           muzzleOffset: 44,
@@ -359,8 +445,8 @@
           price: 1900,
           baseHp: 215,
           speedMult: 1.22,
-          baseShield: 125,
-          baseShieldRegen: 9,
+          baseShield: 120,
+          baseShieldRegen: 5,
           scale: 1.32,
           desc: 'Twin-prong assault hull with reinforced plating and mid-tier shields.'
         },
@@ -370,8 +456,8 @@
           price: 4600,
           baseHp: 320,
           speedMult: 1.30,
-          baseShield: 220,
-          baseShieldRegen: 15,
+          baseShield: 200,
+          baseShieldRegen: 7,
           scale: 1.40,
           desc: 'Heavy armored corvette equipped with dual shield emitters.'
         },
@@ -381,8 +467,8 @@
           price: 10500,
           baseHp: 460,
           speedMult: 1.42,
-          baseShield: 360,
-          baseShieldRegen: 24,
+          baseShield: 300,
+          baseShieldRegen: 10,
           scale: 0.62,
           shieldRadius: 54,
           muzzleOffset: 56,
@@ -435,14 +521,14 @@
         shieldRegen: {
           id: 'shieldRegen',
           name: 'Shield Regenerator',
-          desc: 'Increases automatic shield regeneration per second.',
+          desc: 'Increases automatic out-of-combat shield regeneration per second.',
           levels: [
             { level: 0, label: 'Stock', price: 0, flatBonus: 0, mult: 1.00 },
-            { level: 1, label: 'Capacitor', price: 220, flatBonus: 4, mult: 1.20 },
-            { level: 2, label: 'Dynamo', price: 540, flatBonus: 9, mult: 1.45 },
-            { level: 3, label: 'Flux Core', price: 1180, flatBonus: 16, mult: 1.75 },
-            { level: 4, label: 'Aegis Grid', price: 2400, flatBonus: 26, mult: 2.15 },
-            { level: 5, label: 'Singularity Matrix', price: 4600, flatBonus: 40, mult: 2.65 }
+            { level: 1, label: 'Capacitor', price: 220, flatBonus: 1, mult: 1.12 },
+            { level: 2, label: 'Dynamo', price: 540, flatBonus: 2, mult: 1.24 },
+            { level: 3, label: 'Flux Core', price: 1180, flatBonus: 3, mult: 1.38 },
+            { level: 4, label: 'Aegis Grid', price: 2400, flatBonus: 4, mult: 1.52 },
+            { level: 5, label: 'Singularity Matrix', price: 4600, flatBonus: 6, mult: 1.70 }
           ]
         }
       },
@@ -513,10 +599,10 @@
           chaseSpeed: 185,
           aggroRadius: 360,
           attackRange: 310,
-          baseDamage: 10,
-          dmgPerLv: 4,
-          fireRateMs: 1150,
-          projSpeed: 460,
+          baseDamage: 9,
+          dmgPerLv: 3,
+          fireRateMs: 1180,
+          projSpeed: 440,
           projColor: '#ff5268',
           projColorInt: 0xff5268,
           xpBase: 36,
@@ -530,16 +616,16 @@
           name: 'Circuit Mite',
           behavior: 'passive',
           radius: 22,
-          baseHp: 110,
-          hpPerLv: 34,
+          baseHp: 108,
+          hpPerLv: 32,
           baseSpeed: 105,
-          chaseSpeed: 175,
+          chaseSpeed: 172,
           aggroRadius: 340,
           attackRange: 280,
-          baseDamage: 14,
-          dmgPerLv: 4,
-          fireRateMs: 1100,
-          projSpeed: 470,
+          baseDamage: 11,
+          dmgPerLv: 3,
+          fireRateMs: 1120,
+          projSpeed: 455,
           projColor: '#ff4257',
           projColorInt: 0xff4257,
           xpBase: 52,
@@ -553,18 +639,18 @@
           name: 'Hex Crawler',
           behavior: 'hostile',
           radius: 26,
-          baseHp: 145,
-          hpPerLv: 45,
+          baseHp: 140,
+          hpPerLv: 42,
           baseSpeed: 88,
           chaseSpeed: 142,
           aggroRadius: 400,
           attackRange: 350,
-          baseDamage: 12,
-          dmgPerLv: 4,
+          baseDamage: 10,
+          dmgPerLv: 3,
           pellets: 3,
           spread: 0.24,
-          fireRateMs: 1400,
-          projSpeed: 450,
+          fireRateMs: 1450,
+          projSpeed: 430,
           projColor: '#ff7043',
           projColorInt: 0xff7043,
           xpBase: 68,
@@ -578,18 +664,18 @@
           name: 'Titan Sentinel',
           behavior: 'hostile',
           radius: 29,
-          baseHp: 215,
-          hpPerLv: 62,
+          baseHp: 210,
+          hpPerLv: 56,
           baseSpeed: 102,
-          chaseSpeed: 165,
+          chaseSpeed: 162,
           aggroRadius: 430,
           attackRange: 390,
-          baseDamage: 20,
-          dmgPerLv: 6,
+          baseDamage: 16,
+          dmgPerLv: 4,
           pellets: 2,
           spread: 0.12,
-          fireRateMs: 1050,
-          projSpeed: 540,
+          fireRateMs: 1100,
+          projSpeed: 520,
           projColor: '#5eb8ff',
           projColorInt: 0x5eb8ff,
           xpBase: 105,
@@ -603,18 +689,18 @@
           name: 'Void Wraith',
           behavior: 'hostile',
           radius: 30,
-          baseHp: 280,
-          hpPerLv: 82,
-          baseSpeed: 122,
-          chaseSpeed: 205,
+          baseHp: 270,
+          hpPerLv: 74,
+          baseSpeed: 120,
+          chaseSpeed: 198,
           aggroRadius: 460,
           attackRange: 420,
-          baseDamage: 24,
-          dmgPerLv: 7,
+          baseDamage: 19,
+          dmgPerLv: 5,
           pellets: 3,
           spread: 0.2,
-          fireRateMs: 960,
-          projSpeed: 580,
+          fireRateMs: 1020,
+          projSpeed: 550,
           projColor: '#d64cff',
           projColorInt: 0xd64cff,
           xpBase: 155,
@@ -629,14 +715,14 @@
           behavior: 'hostile',
           melee: true,
           radius: 24,
-          baseHp: 170,
-          hpPerLv: 48,
+          baseHp: 165,
+          hpPerLv: 44,
           baseSpeed: 92,
-          chaseSpeed: 168,
+          chaseSpeed: 164,
           aggroRadius: 440,
           attackRange: 0,
-          baseDamage: 16,
-          dmgPerLv: 5,
+          baseDamage: 14,
+          dmgPerLv: 4,
           fireRateMs: 0,
           projSpeed: 0,
           projColor: '#5ef2ff',
@@ -663,6 +749,107 @@
             shieldDurationMs: 2200,
             shieldDamageMult: 0.12
           }
+        }
+      },
+      BOSS_ARENA: {
+        width: 1560,
+        height: 1560,
+        coopHpPerExtraPlayer: 0.72,
+        coopDmgPerExtraPlayer: 0.08,
+        coopMaxDmgBonus: 0.24,
+        coopRewardPerExtraPlayer: 0.22
+      },
+      BOSSES: {
+        boss_1: {
+          id: 'boss_1',
+          name: 'SOLAR ARCHON',
+          role: 'RANGED SIEGE ARTILLERY',
+          fromMapId: 'sector_1',
+          unlocksMapId: 'sector_2',
+          recommendedLevel: 2,
+          baseHp: 1650,
+          radius: 46,
+          moveSpeed: 38,
+          contactDamage: 34,
+          laserDamage: 56,
+          orbDamage: 18,
+          meteorDamage: 48,
+          patterns: ['twin_laser', 'fan_volley', 'solar_spiral', 'meteor_rings'],
+          rewardMoney: 620,
+          rewardXp: 260,
+          drops: ['redstone', 'quantum_cell'],
+          color: '#ff9f43',
+          colorInt: 0xff9f43,
+          accentColor: '#ffd23f'
+        },
+        boss_2: {
+          id: 'boss_2',
+          name: 'CRIMSON CHARGER',
+          role: 'HIGH-SPEED RAMMING STRIKER',
+          fromMapId: 'sector_2',
+          unlocksMapId: 'sector_3',
+          recommendedLevel: 5,
+          baseHp: 3400,
+          radius: 42,
+          moveSpeed: 195,
+          contactDamage: 50,
+          chargeDamage: 76,
+          laserDamage: 54,
+          orbDamage: 27,
+          meteorDamage: 60,
+          patterns: ['triple_charge', 'blade_rush', 'shock_slam', 'fan_volley'],
+          rewardMoney: 1250,
+          rewardXp: 490,
+          drops: ['titanium', 'quantum_cell'],
+          color: '#ff3b4e',
+          colorInt: 0xff3b4e,
+          accentColor: '#ff8a5b'
+        },
+        boss_3: {
+          id: 'boss_3',
+          name: 'AEGIS SOVEREIGN',
+          role: 'TACTICAL BEAM SENTINEL',
+          fromMapId: 'sector_3',
+          unlocksMapId: 'sector_4',
+          recommendedLevel: 8,
+          baseHp: 6800,
+          radius: 48,
+          moveSpeed: 102,
+          contactDamage: 60,
+          chargeDamage: 82,
+          laserDamage: 74,
+          orbDamage: 32,
+          meteorDamage: 74,
+          patterns: ['cross_sweep', 'prism_grid', 'aegis_bastion', 'triple_charge'],
+          rewardMoney: 2350,
+          rewardXp: 820,
+          drops: ['diamond', 'quantum_cell'],
+          color: '#5eb8ff',
+          colorInt: 0x5eb8ff,
+          accentColor: '#b8e8ff'
+        },
+        boss_4: {
+          id: 'boss_4',
+          name: 'VOID EMPEROR',
+          role: 'APEX SINGULARITY OVERLORD',
+          fromMapId: 'sector_4',
+          unlocksMapId: null,
+          recommendedLevel: 11,
+          baseHp: 14500,
+          radius: 52,
+          moveSpeed: 138,
+          contactDamage: 76,
+          chargeDamage: 104,
+          laserDamage: 94,
+          orbDamage: 38,
+          meteorDamage: 96,
+          patterns: ['gravity_well', 'prism_grid', 'cross_sweep', 'fan_volley', 'triple_charge'],
+          rewardMoney: 4400,
+          rewardXp: 1550,
+          drops: ['antimatter', 'quantum_cell'],
+          color: '#d64cff',
+          colorInt: 0xd64cff,
+          accentColor: '#5ef2ff'
         }
       },
       STATION_NPCS: {
@@ -725,7 +912,7 @@
           enemyCount: 14,
           asteroidCount: 16,
           portals: [
-            { id: 'to_sector_2', targetMapId: 'sector_2', x: 3620, y: 580, label: 'SECTOR 2', color: '#ff3b4e', colorInt: 0xff3b4e }
+            { id: 'to_sector_2', targetMapId: 'sector_2', bossId: 'boss_1', x: 3620, y: 580, label: 'SECTOR 2', color: '#ff3b4e', colorInt: 0xff3b4e }
           ]
         },
         {
@@ -751,7 +938,7 @@
           asteroidCount: 18,
           portals: [
             { id: 'to_sector_1', targetMapId: 'sector_1', x: 580, y: 3620, label: 'SECTOR 1', color: '#e07a3d', colorInt: 0xe07a3d },
-            { id: 'to_sector_3', targetMapId: 'sector_3', x: 3620, y: 580, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff }
+            { id: 'to_sector_3', targetMapId: 'sector_3', bossId: 'boss_2', x: 3620, y: 580, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff }
           ]
         },
         {
@@ -778,7 +965,7 @@
           asteroidCount: 20,
           portals: [
             { id: 'to_sector_2', targetMapId: 'sector_2', x: 580, y: 3620, label: 'SECTOR 2', color: '#ff3b4e', colorInt: 0xff3b4e },
-            { id: 'to_sector_4', targetMapId: 'sector_4', x: 3620, y: 580, label: 'SECTOR 4', color: '#d64cff', colorInt: 0xd64cff }
+            { id: 'to_sector_4', targetMapId: 'sector_4', bossId: 'boss_3', x: 3620, y: 580, label: 'SECTOR 4', color: '#d64cff', colorInt: 0xd64cff }
           ]
         },
         {
@@ -804,7 +991,8 @@
           enemyCount: 20,
           asteroidCount: 22,
           portals: [
-            { id: 'to_sector_3', targetMapId: 'sector_3', x: 580, y: 3620, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff }
+            { id: 'to_sector_3', targetMapId: 'sector_3', x: 580, y: 3620, label: 'SECTOR 3', color: '#5eb8ff', colorInt: 0x5eb8ff },
+            { id: 'to_boss_4', targetMapId: 'sector_4', bossId: 'boss_4', bossOnly: true, x: 3620, y: 580, label: 'VOID EMPEROR', color: '#ffd23f', colorInt: 0xffd23f }
           ]
         }
       ],

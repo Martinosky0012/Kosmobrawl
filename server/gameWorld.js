@@ -13,6 +13,15 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+function distPointToSegment(px, py, x1, y1, x2, y2) {
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+  return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+}
+
 function pickWeighted(items) {
   const total = items.reduce((sum, item) => sum + item.weight, 0);
   let r = Math.random() * total;
@@ -228,11 +237,16 @@ class GameWorld {
       invulnUntil: now + 1800,
       shieldActiveUntil: 0,
       shieldCooldownUntil: 0,
+      abilityCooldowns: { dash: 0, mega_beam: 0, arc_lightning: 0, nova_pulse: 0 },
+      sprintStamina: (CONFIG.SPRINT && CONFIG.SPRINT.MAX_STAMINA) || 100,
+      sprintActive: false,
+      lastSprintAt: 0,
       input: {
         ax: 0,
         ay: 0,
         angle: 0,
-        firing: false
+        firing: false,
+        sprinting: false
       },
       botAi: isBot ? { nextDecisionAt: 0, targetAngle: rand(0, Math.PI * 2) } : null
     };
@@ -282,6 +296,14 @@ class GameWorld {
       p.angle = input.angle;
     }
     p.input.firing = Boolean(input.firing);
+    p.input.sprinting = Boolean(input.sprinting);
+  }
+
+  isSprintEligible(player, leaderInfo = null) {
+    if (!player || !player.alive) return false;
+    const S = CONFIG.SPRINT || { MP_MAX_WORTH: 1200 };
+    if (this.getPlayerNetWorth(player) <= (S.MP_MAX_WORTH || 1200)) return true;
+    return this.isShieldEligible(player, leaderInfo);
   }
 
   buyWeapon(playerId, weaponId) {
@@ -546,6 +568,233 @@ class GameWorld {
     return { ok: true, activeUntil: p.shieldActiveUntil, cooldownUntil: p.shieldCooldownUntil };
   }
 
+  firePiercingBeam(player, { range, width, damage, knockback = 120, colorInt = 0x00f5d4, mega = false, weaponId = 'prism_laser' }) {
+    const now = Date.now();
+    const ship = this.getShipDef(player.shipId);
+    const cos = Math.cos(player.angle);
+    const sin = Math.sin(player.angle);
+    const muzzleDist = ship.muzzleOffset || (CONFIG.SHIP.RADIUS + 8);
+    const x1 = player.x + cos * muzzleDist;
+    const y1 = player.y + sin * muzzleDist;
+    const x2 = clamp(x1 + cos * range, 0, CONFIG.WORLD.WIDTH);
+    const y2 = clamp(y1 + sin * range, 0, CONFIG.WORLD.HEIGHT);
+    const halfW = Math.max(6, width * 0.5);
+
+    this.pushEvent({
+      type: 'laserBeam',
+      playerId: player.id,
+      weaponId,
+      mega: Boolean(mega),
+      x1: Math.round(x1),
+      y1: Math.round(y1),
+      x2: Math.round(x2),
+      y2: Math.round(y2),
+      width,
+      colorInt
+    });
+
+    let hits = 0;
+    for (const target of this.players.values()) {
+      if (!target.alive || target.id === player.id) continue;
+      const d = distPointToSegment(target.x, target.y, x1, y1, x2, y2);
+      if (d > CONFIG.SHIP.RADIUS + halfW) continue;
+      if (now < target.shieldActiveUntil) {
+        this.pushEvent({ type: 'shieldDeflect', x: Math.round(target.x), y: Math.round(target.y) });
+        continue;
+      }
+      if (now < target.invulnUntil) continue;
+      this.damagePlayer(target, damage, player.id, cos, sin, knockback);
+      this.pushEvent({ type: 'hit', x: Math.round(target.x), y: Math.round(target.y), colorInt, splashRadius: 0 });
+      hits += 1;
+    }
+
+    for (const [aid, a] of Array.from(this.asteroids.entries())) {
+      const d = distPointToSegment(a.x, a.y, x1, y1, x2, y2);
+      if (d > a.radius + halfW) continue;
+      a.hp -= damage;
+      a.vx += cos * 14;
+      a.vy += sin * 14;
+      this.pushEvent({ type: 'hit', x: Math.round(a.x), y: Math.round(a.y), colorInt, splashRadius: 0 });
+      if (a.hp <= 0) this.shatterAsteroid(aid, a);
+      hits += 1;
+    }
+
+    return hits;
+  }
+
+  useAbility(playerId, abilityId) {
+    const p = this.players.get(playerId);
+    const ab = CONFIG.ABILITIES && CONFIG.ABILITIES[abilityId];
+    if (!p || !p.alive || !ab) return { ok: false, reason: 'Invalid ability' };
+
+    const now = Date.now();
+    if (!p.abilityCooldowns) p.abilityCooldowns = { dash: 0, mega_beam: 0, arc_lightning: 0, nova_pulse: 0 };
+    const readyAt = p.abilityCooldowns[abilityId] || 0;
+    if (now < readyAt) {
+      return { ok: false, reason: `Recharging (${((readyAt - now) / 1000).toFixed(1)}s)` };
+    }
+    if (abilityId !== 'dash' && now < p.shieldActiveUntil) {
+      return { ok: false, reason: 'Weapons offline during Nebula Shield' };
+    }
+
+    if (abilityId === 'dash') {
+      let dx = p.input.ax;
+      let dy = p.input.ay;
+      const mag = Math.hypot(dx, dy);
+      if (mag > 0.15) {
+        dx /= mag;
+        dy /= mag;
+      } else {
+        dx = Math.cos(p.angle);
+        dy = Math.sin(p.angle);
+      }
+      const startX = Math.round(p.x);
+      const startY = Math.round(p.y);
+      p.vx = dx * ab.impulse;
+      p.vy = dy * ab.impulse;
+      p.invulnUntil = Math.max(p.invulnUntil || 0, now + ab.invulnMs);
+      p.abilityCooldowns.dash = now + ab.cooldownMs;
+      this.pushEvent({
+        type: 'dashBurst',
+        playerId: p.id,
+        x: startX,
+        y: startY,
+        dx: Number(dx.toFixed(3)),
+        dy: Number(dy.toFixed(3)),
+        colorInt: ab.colorInt
+      });
+      return { ok: true, abilityId, cooldownMs: ab.cooldownMs };
+    }
+
+    if (abilityId === 'mega_beam') {
+      const ship = this.getShipDef(p.shipId);
+      const tierBonus = 1 + Math.max(0, (ship.baseHp - 100) / 900);
+      const dmg = Math.round(ab.damage * tierBonus);
+      p.vx -= Math.cos(p.angle) * ab.recoil;
+      p.vy -= Math.sin(p.angle) * ab.recoil;
+      p.abilityCooldowns.mega_beam = now + ab.cooldownMs;
+      const hits = this.firePiercingBeam(p, {
+        range: ab.range,
+        width: ab.width,
+        damage: dmg,
+        knockback: 260,
+        colorInt: ab.colorInt,
+        mega: true,
+        weaponId: 'mega_beam'
+      });
+      return { ok: true, abilityId, hits, cooldownMs: ab.cooldownMs };
+    }
+
+    if (abilityId === 'arc_lightning') {
+      const candidates = [];
+      for (const t of this.players.values()) {
+        if (!t.alive || t.id === p.id || now < t.invulnUntil || now < t.shieldActiveUntil) continue;
+        candidates.push({ kind: 'player', ref: t, x: t.x, y: t.y });
+      }
+      for (const [aid, a] of this.asteroids.entries()) {
+        candidates.push({ kind: 'asteroid', id: aid, ref: a, x: a.x, y: a.y });
+      }
+
+      const hitSet = new Set();
+      const segments = [];
+      let curX = p.x;
+      let curY = p.y;
+      let curRange = ab.range;
+      let curDmg = ab.damage;
+
+      for (let hop = 0; hop < ab.maxTargets; hop++) {
+        let best = null;
+        let bestDist = curRange;
+        for (const c of candidates) {
+          if (hitSet.has(c)) continue;
+          const d = Math.hypot(c.x - curX, c.y - curY);
+          // Prefer enemy players over asteroids slightly when both are in range
+          const scoreDist = c.kind === 'player' ? d * 0.72 : d;
+          if (d <= curRange && scoreDist < bestDist) {
+            bestDist = scoreDist;
+            best = c;
+          }
+        }
+        if (!best) break;
+        hitSet.add(best);
+        segments.push({ x1: Math.round(curX), y1: Math.round(curY), x2: Math.round(best.x), y2: Math.round(best.y) });
+        if (best.kind === 'player') {
+          this.damagePlayer(best.ref, Math.round(curDmg), p.id, best.x - curX, best.y - curY, 95);
+        } else {
+          best.ref.hp -= Math.round(curDmg);
+          if (best.ref.hp <= 0) this.shatterAsteroid(best.id, best.ref);
+        }
+        this.pushEvent({ type: 'hit', x: Math.round(best.x), y: Math.round(best.y), colorInt: ab.colorInt, splashRadius: 0 });
+        curX = best.x;
+        curY = best.y;
+        curRange = ab.hopRange;
+        curDmg *= ab.decay;
+      }
+
+      if (segments.length === 0) {
+        return { ok: false, reason: 'No target in range' };
+      }
+      p.abilityCooldowns.arc_lightning = now + ab.cooldownMs;
+      this.pushEvent({
+        type: 'chainLightning',
+        playerId: p.id,
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        segments,
+        colorInt: ab.colorInt
+      });
+      return { ok: true, abilityId, hits: segments.length, cooldownMs: ab.cooldownMs };
+    }
+
+    if (abilityId === 'nova_pulse') {
+      p.abilityCooldowns.nova_pulse = now + ab.cooldownMs;
+      let hits = 0;
+      for (const t of this.players.values()) {
+        if (!t.alive || t.id === p.id) continue;
+        const d = Math.hypot(t.x - p.x, t.y - p.y);
+        if (d > ab.radius + CONFIG.SHIP.RADIUS) continue;
+        if (now < t.shieldActiveUntil) {
+          this.pushEvent({ type: 'shieldDeflect', x: Math.round(t.x), y: Math.round(t.y) });
+          continue;
+        }
+        if (now < t.invulnUntil) continue;
+        this.damagePlayer(t, ab.damage, p.id, t.x - p.x, t.y - p.y, ab.knockback);
+        hits += 1;
+      }
+      for (const [aid, a] of Array.from(this.asteroids.entries())) {
+        const d = Math.hypot(a.x - p.x, a.y - p.y);
+        if (d > ab.radius + a.radius) continue;
+        const nx = (a.x - p.x) / Math.max(1, d);
+        const ny = (a.y - p.y) / Math.max(1, d);
+        a.vx += nx * 160;
+        a.vy += ny * 160;
+        a.hp -= ab.damage;
+        if (a.hp <= 0) this.shatterAsteroid(aid, a);
+        hits += 1;
+      }
+      // Erase enemy projectiles caught in the shockwave!
+      let erased = 0;
+      for (const [pid, pr] of Array.from(this.projectiles.entries())) {
+        if (pr.ownerId === p.id) continue;
+        if (Math.hypot(pr.x - p.x, pr.y - p.y) <= ab.radius) {
+          this.projectiles.delete(pid);
+          erased += 1;
+        }
+      }
+      this.pushEvent({
+        type: 'novaPulse',
+        playerId: p.id,
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        radius: ab.radius,
+        colorInt: ab.colorInt
+      });
+      return { ok: true, abilityId, hits, erased, cooldownMs: ab.cooldownMs };
+    }
+
+    return { ok: false, reason: 'Unknown ability' };
+  }
+
   pushEvent(ev) {
     if (this.events.length < 120) {
       this.events.push(ev);
@@ -605,6 +854,7 @@ class GameWorld {
           bot.invulnUntil = now + 1500;
           bot.shieldActiveUntil = 0;
           bot.shieldCooldownUntil = 0;
+          bot.abilityCooldowns = { dash: 0, mega_beam: 0, arc_lightning: 0, nova_pulse: 0 };
         }
         continue;
       }
@@ -736,8 +986,22 @@ class GameWorld {
       }
 
       const ship = this.getShipDef(p.shipId);
-      const speedMult = ship.speedMult || 1;
-      const accel = CONFIG.SHIP.ACCEL * speedMult;
+      const S = CONFIG.SPRINT || { SPEED_MULT: 1.42, ACCEL_MULT: 1.45, MAX_STAMINA: 100, DRAIN_PER_SEC: 34, REGEN_PER_SEC: 22, REGEN_DELAY_MS: 800 };
+      const sprintEligible = this.isSprintEligible(p, leaderInfo);
+      const wantsSprint = Boolean(p.input.sprinting) && sprintEligible && mag > 0.1;
+      if (wantsSprint && (p.sprintStamina || 0) > 1) {
+        p.sprintActive = true;
+        p.sprintStamina = Math.max(0, (p.sprintStamina || 0) - S.DRAIN_PER_SEC * dt);
+        p.lastSprintAt = now;
+      } else {
+        p.sprintActive = false;
+        if (now - (p.lastSprintAt || 0) >= S.REGEN_DELAY_MS) {
+          p.sprintStamina = Math.min(S.MAX_STAMINA, (p.sprintStamina || 0) + S.REGEN_PER_SEC * dt);
+        }
+      }
+
+      const speedMult = (ship.speedMult || 1) * (p.sprintActive ? S.SPEED_MULT : 1);
+      const accel = CONFIG.SHIP.ACCEL * (ship.speedMult || 1) * (p.sprintActive ? S.ACCEL_MULT : 1);
       const maxSpeed = CONFIG.SHIP.MAX_SPEED * speedMult;
 
       p.vx += ax * accel * dt;
@@ -746,9 +1010,12 @@ class GameWorld {
       p.vy *= dragFactor;
 
       const speed = Math.hypot(p.vx, p.vy);
-      if (speed > maxSpeed) {
-        p.vx = (p.vx / speed) * maxSpeed;
-        p.vy = (p.vy / speed) * maxSpeed;
+      const dashBoostCap = (now < p.invulnUntil && p.abilityCooldowns && now < (p.abilityCooldowns.dash || 0) && now - ((p.abilityCooldowns.dash || 0) - ((CONFIG.ABILITIES && CONFIG.ABILITIES.dash && CONFIG.ABILITIES.dash.cooldownMs) || 5500)) < 450)
+        ? ((CONFIG.ABILITIES && CONFIG.ABILITIES.dash && CONFIG.ABILITIES.dash.impulse) || 920)
+        : maxSpeed;
+      if (speed > dashBoostCap) {
+        p.vx = (p.vx / speed) * dashBoostCap;
+        p.vy = (p.vy / speed) * dashBoostCap;
       }
 
       p.x += p.vx * dt;
@@ -761,9 +1028,13 @@ class GameWorld {
       if (p.y < r) { p.y = r; p.vy = Math.abs(p.vy) * 0.4; }
       if (p.y > H - r) { p.y = H - r; p.vy = -Math.abs(p.vy) * 0.4; }
 
-      // Passive ship energy shield auto-regeneration
-      const regenDelay = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIELD && CONFIG.SINGLEPLAYER.SHIELD.REGEN_DELAY_MS) || 2200;
+      // Passive ship energy shield auto-regeneration (strict out-of-combat delay + reboot penalty on break)
+      const shieldCfg = (CONFIG.SINGLEPLAYER && CONFIG.SINGLEPLAYER.SHIELD) || {};
+      const regenDelay = p.shieldBroken
+        ? (shieldCfg.BREAK_DELAY_MS || 8000)
+        : (shieldCfg.REGEN_DELAY_MS || 5500);
       if (p.maxShield > 0 && p.shield < p.maxShield && now - (p.lastShieldHitAt || 0) >= regenDelay) {
+        p.shieldBroken = false;
         p.shield = Math.min(p.maxShield, p.shield + this.getShieldRegenPerSec(p) * dt);
       }
 
@@ -779,6 +1050,19 @@ class GameWorld {
     const w = CONFIG.getWeaponStats(player.weapon, lv);
     if (now - player.lastFireAt < w.fireRateMs) return;
     player.lastFireAt = now;
+
+    if (w.isBeam) {
+      this.firePiercingBeam(player, {
+        range: w.beamRange || 560,
+        width: (w.beamWidth || 11) + (lv - 1) * 1.5,
+        damage: w.damage,
+        knockback: w.knockback || 110,
+        colorInt: w.colorInt,
+        mega: false,
+        weaponId: w.id
+      });
+      return;
+    }
 
     const pellets = w.pellets || 1;
     const cos = Math.cos(player.angle);
@@ -952,13 +1236,14 @@ class GameWorld {
           } else {
             // Survives impact -> passive shield absorbs first, then hull HP, bounce & credit drain
             let remDmg = sizeDef.impactDamage;
+            p.lastShieldHitAt = now;
             if ((p.shield || 0) > 0) {
               const absorbed = Math.min(p.shield, remDmg);
               p.shield = Math.max(0, p.shield - absorbed);
-              p.lastShieldHitAt = now;
               remDmg -= absorbed;
               this.pushEvent({ type: 'spShieldHit', playerId: p.id, absorbed: Math.round(absorbed), x: Math.round(p.x), y: Math.round(p.y) });
               if (p.shield <= 0) {
+                p.shieldBroken = true;
                 this.pushEvent({ type: 'spShieldBreak', playerId: p.id, x: Math.round(p.x), y: Math.round(p.y) });
               }
             }
@@ -1090,10 +1375,12 @@ class GameWorld {
     target.vy += (dirY / len) * knockback;
 
     let remaining = Math.round(amount);
+    if (remaining > 0) {
+      target.lastShieldHitAt = now;
+    }
     if ((target.shield || 0) > 0 && remaining > 0) {
       const absorbed = Math.min(target.shield, remaining);
       target.shield = Math.max(0, target.shield - absorbed);
-      target.lastShieldHitAt = now;
       remaining -= absorbed;
       this.pushEvent({
         type: 'spShieldHit',
@@ -1103,6 +1390,7 @@ class GameWorld {
         y: Math.round(target.y)
       });
       if (target.shield <= 0) {
+        target.shieldBroken = true;
         this.pushEvent({
           type: 'spShieldBreak',
           playerId: target.id,
@@ -1284,6 +1572,7 @@ class GameWorld {
           invuln: now < p.invulnUntil,
           shieldActive: now < p.shieldActiveUntil,
           shieldRemainingMs: Math.max(0, p.shieldActiveUntil - now),
+          sprintActive: Boolean(p.sprintActive),
           isBot: p.isBot
         });
       }
@@ -1371,7 +1660,17 @@ class GameWorld {
           shieldRemainingMs: Math.max(0, viewer.shieldActiveUntil - now),
           shieldCooldownMs: Math.max(0, viewer.shieldCooldownUntil - now),
           shieldThreshold: leaderInfo.threshold,
-          leaderMoney: leaderInfo.leaderMoney
+          leaderMoney: leaderInfo.leaderMoney,
+          abilityCooldowns: {
+            dash: Math.max(0, ((viewer.abilityCooldowns && viewer.abilityCooldowns.dash) || 0) - now),
+            mega_beam: Math.max(0, ((viewer.abilityCooldowns && viewer.abilityCooldowns.mega_beam) || 0) - now),
+            arc_lightning: Math.max(0, ((viewer.abilityCooldowns && viewer.abilityCooldowns.arc_lightning) || 0) - now),
+            nova_pulse: Math.max(0, ((viewer.abilityCooldowns && viewer.abilityCooldowns.nova_pulse) || 0) - now)
+          },
+          sprintEligible: this.isSprintEligible(viewer, leaderInfo),
+          sprintActive: Boolean(viewer.sprintActive),
+          sprintStamina: Math.round(viewer.sprintStamina || 0),
+          sprintMaxStamina: (CONFIG.SPRINT && CONFIG.SPRINT.MAX_STAMINA) || 100
         }
       : null;
 

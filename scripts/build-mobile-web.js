@@ -87,6 +87,7 @@ const required = [
   'index.html',
   'style.css',
   'shared/config.js',
+  'shared/bossEngine.js',
   'vendor/pixi/pixi.min.js',
   'socket.io/socket.io.js',
   'js/mobile-env.js',

@@ -13,6 +13,7 @@
         this.onInteract = opts.onInteract;
         this.onToggleMusic = opts.onToggleMusic;
         this.onTouchActivated = opts.onTouchActivated;
+        this.onUseAbility = opts.onUseAbility;
       } else {
         this.onToggleShop = onToggleShop;
         this.onKeyE = onKeyE;
@@ -26,6 +27,8 @@
         this.onTouchActivated = onTouchActivated;
       }
       this.keys = new Set();
+      this.sprintHold = false;
+      this.sprintToggle = false;
       this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false };
       this.touch = {
         active: false,
@@ -59,8 +62,17 @@
           this.onToggleMusic();
         } else if (code === 'KeyE' && typeof this.onKeyE === 'function') {
           this.onKeyE();
-        } else if ((code === 'KeyX' || code === 'ShiftLeft' || code === 'ShiftRight') && typeof this.onActivateShield === 'function') {
+        } else if (code === 'KeyX' && typeof this.onActivateShield === 'function') {
           this.onActivateShield();
+        } else if (code === 'Space' && typeof this.onUseAbility === 'function') {
+          e.preventDefault();
+          this.onUseAbility('dash');
+        } else if (code === 'KeyR' && typeof this.onUseAbility === 'function') {
+          this.onUseAbility('mega_beam');
+        } else if (code === 'KeyC' && typeof this.onUseAbility === 'function') {
+          this.onUseAbility('arc_lightning');
+        } else if (code === 'KeyV' && typeof this.onUseAbility === 'function') {
+          this.onUseAbility('nova_pulse');
         } else if (code === 'KeyQ' && typeof this.onPatchHull === 'function') {
           this.onPatchHull();
         } else if (code.startsWith('Digit') && typeof this.onSelectWeaponSlot === 'function') {
@@ -248,8 +260,9 @@
         }
       }
 
-      const firing = this.mouse.down || this.keys.has('Space') || this.touch.firing;
-      return { ax, ay, angle, firing };
+      const firing = this.mouse.down || this.touch.firing;
+      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.sprintHold || this.sprintToggle;
+      return { ax, ay, angle, firing, sprinting };
     }
   }
 

@@ -9,6 +9,7 @@
     sectorTagText: document.getElementById('sector-tag-text'),
     gameTagline: document.getElementById('game-tagline'),
     modeMp: document.getElementById('mode-mp'),
+    modeCoop: document.getElementById('mode-coop'),
     modeSp: document.getElementById('mode-sp'),
     spSaveStrip: document.getElementById('sp-save-strip'),
     spSaveText: document.getElementById('sp-save-text'),
@@ -53,6 +54,19 @@
     hudBoard: document.getElementById('hud-board'),
     leaderboardList: document.getElementById('leaderboard-list'),
     eventFeed: document.getElementById('event-feed'),
+    bossHud: document.getElementById('boss-hud'),
+    bossHudName: document.getElementById('boss-hud-name'),
+    bossHudRole: document.getElementById('boss-hud-role'),
+    bossHudPhase: document.getElementById('boss-hud-phase'),
+    bossHudCoop: document.getElementById('boss-hud-coop'),
+    btnBossInvite: document.getElementById('btn-boss-invite'),
+    bossHpFill: document.getElementById('boss-hp-fill'),
+    bossHpText: document.getElementById('boss-hp-text'),
+    coopInviteToast: document.getElementById('coop-invite-toast'),
+    coopInviteTitle: document.getElementById('coop-invite-title'),
+    coopInviteSub: document.getElementById('coop-invite-sub'),
+    btnCoopAccept: document.getElementById('btn-coop-accept'),
+    btnCoopDismiss: document.getElementById('btn-coop-dismiss'),
 
     spStatusBars: document.getElementById('sp-status-bars'),
     spLvText: document.getElementById('sp-lv-text'),
@@ -83,6 +97,12 @@
     hudHealCost: document.getElementById('hud-heal-cost'),
     hudHealSub: document.getElementById('hud-heal-sub'),
     hudHealBar: document.getElementById('hud-heal-bar'),
+
+    btnSprint: document.getElementById('btn-sprint'),
+    sprintState: document.getElementById('sprint-state'),
+    sprintSub: document.getElementById('sprint-sub'),
+    sprintBar: document.getElementById('sprint-bar'),
+    abilityBar: document.getElementById('ability-bar'),
 
     btnShopToggle: document.getElementById('btn-shop-toggle'),
     btnShopLabel: document.getElementById('btn-shop-label'),
@@ -254,9 +274,100 @@
   let upgradePreviewWeaponId = null;
   let upgradePreviewTimer = null;
 
+  const isStoryMode = () => gameMode === 'sp' || gameMode === 'coop';
+  const isOnlineStory = () => gameMode === 'coop';
   const MP_WEAPON_ORDER = Object.values(CONFIG.WEAPONS);
   const SP_WEAPON_ORDER = [...MP_WEAPON_ORDER, ...Object.values(CONFIG.SINGLEPLAYER.EXTRA_WEAPONS)];
-  const getWeaponOrder = () => (gameMode === 'sp' ? SP_WEAPON_ORDER : MP_WEAPON_ORDER);
+  const getWeaponOrder = () => (isStoryMode() ? SP_WEAPON_ORDER : MP_WEAPON_ORDER);
+  let lastRenderedMapKey = '';
+  let lastBaseRenderKey = '';
+  let activeBossInvite = null;
+  let bossInviteTimer = null;
+
+  function storyAction(action, payload = {}, onDone = null) {
+    if (gameMode === 'sp' && spWorld) {
+      let res = { ok: false };
+      if (action === 'sellItem') res = spWorld.sellItem(payload.itemId, payload.qty ?? null);
+      else if (action === 'sellAllCargo') res = spWorld.sellAllCargo();
+      else if (action === 'sellSurplusCargo') res = spWorld.sellSurplusCargo();
+      else if (action === 'stationRepair') res = spWorld.stationRepair();
+      else if (action === 'buyRepair') res = spWorld.buyRepair();
+      else if (action === 'buyHullUpgrade') res = spWorld.buyHullUpgrade();
+      else if (action === 'buyMagnetUpgrade') res = spWorld.buyMagnetUpgrade();
+      else if (action === 'buySpeedUpgrade') res = spWorld.buySpeedUpgrade();
+      else if (action === 'buyCargoUpgrade') res = spWorld.buyCargoUpgrade();
+      else if (action === 'buyExtractorUpgrade') res = spWorld.buyExtractorUpgrade();
+      else if (action === 'buyShieldRegenUpgrade') res = spWorld.buyShieldRegenUpgrade();
+      else if (action === 'buyShip') res = spWorld.buyShip(payload.shipId);
+      else if (action === 'buyWeapon') res = spWorld.buyWeapon(payload.weaponId);
+      else if (action === 'upgradeWeapon') res = spWorld.upgradeWeapon(payload.weaponId);
+      else if (action === 'deliverMission') res = spWorld.deliverMission(payload.missionId || null);
+      else if (action === 'rerollMission') res = spWorld.rerollMission(payload.missionId || null);
+      else if (action === 'depositToQuantumBag') res = spWorld.depositToQuantumBag(payload.itemId, payload.qty ?? null);
+      else if (action === 'depositAllToQuantumBag') res = spWorld.depositAllToQuantumBag({ keepMissionItems: Boolean(payload.keepMissionItems) });
+      else if (action === 'withdrawFromQuantumBag') res = spWorld.withdrawFromQuantumBag(payload.itemId, payload.qty ?? null);
+      else if (action === 'warpThroughPortal') res = spWorld.warpThroughPortal(payload.portalId || null);
+      else if (action === 'respawnAtBase') { spWorld.respawnAtBase(); res = { ok: true }; }
+      else if (action === 'useAbility') res = spWorld.useAbility(payload.abilityId);
+      if (typeof onDone === 'function') onDone(res);
+      if (baseModalOpen) renderBaseModal();
+      return;
+    }
+    if (gameMode === 'coop' && socket && socket.connected) {
+      socket.emit('coopAction', { action, ...payload }, (res) => {
+        if (typeof onDone === 'function') onDone(res);
+        if (baseModalOpen) setTimeout(() => renderBaseModal(), 40);
+      });
+    }
+  }
+
+  function showBossInviteToast(invite) {
+    if (!ui.coopInviteToast || !invite) return;
+    activeBossInvite = invite;
+    ui.coopInviteTitle.textContent = `⚔ CO-OP BOSS: ${invite.bossName}`;
+    ui.coopInviteSub.textContent = `${invite.hostName} needs backup (${invite.playerCount} pilot${invite.playerCount > 1 ? 's' : ''})`;
+    ui.coopInviteToast.classList.remove('hidden');
+    clearTimeout(bossInviteTimer);
+    const ms = Math.max(4000, (invite.expiresAt || Date.now() + 25000) - Date.now());
+    bossInviteTimer = setTimeout(() => {
+      activeBossInvite = null;
+      ui.coopInviteToast.classList.add('hidden');
+    }, ms);
+  }
+
+  if (ui.btnCoopDismiss) {
+    ui.btnCoopDismiss.addEventListener('click', () => {
+      activeBossInvite = null;
+      clearTimeout(bossInviteTimer);
+      ui.coopInviteToast.classList.add('hidden');
+    });
+  }
+
+  if (ui.btnCoopAccept) {
+    ui.btnCoopAccept.addEventListener('click', () => {
+      if (!activeBossInvite || !socket || !socket.connected) return;
+      const arenaId = activeBossInvite.arenaId;
+      ui.coopInviteToast.classList.add('hidden');
+      activeBossInvite = null;
+      openBaseModal(false);
+      toggleInventory(false);
+      socket.emit('coopJoinBoss', arenaId, (res) => {
+        if (res && res.ok) {
+          pushFeedMessage(`JOINED CO-OP BOSS FIGHT: ${res.bossName}!`, 'good');
+        } else if (res && res.reason) {
+          pushFeedMessage(res.reason.toUpperCase(), 'danger');
+        }
+      });
+    });
+  }
+
+  if (ui.btnBossInvite) {
+    ui.btnBossInvite.addEventListener('click', () => {
+      storyAction('inviteBoss', {}, (res) => {
+        if (res && res.ok) pushFeedMessage('SENT CO-OP BOSS INVITE TO ONLINE PILOTS!', 'good');
+      });
+    });
+  }
   const getWeaponDef = (id) => CONFIG.WEAPONS[id] || CONFIG.SINGLEPLAYER.EXTRA_WEAPONS[id] || CONFIG.WEAPONS.pulse;
 
   function getWeaponDps(w, level = 1) {
@@ -292,6 +403,9 @@
     if (w.id === 'railgun') {
       return `<svg viewBox="0 0 28 28" fill="none"><rect x="2" y="10" width="24" height="8" fill="${c}" opacity="0.32"/><rect x="2" y="12" width="24" height="4" fill="${c}"/><rect x="4" y="13" width="20" height="2" fill="#ffffff"/><rect x="21" y="8" width="2" height="12" fill="#ffffff" opacity="0.7"/></svg>`;
     }
+    if (w.id === 'prism_laser') {
+      return `<svg viewBox="0 0 28 28" fill="none"><polygon points="4,14 10,8 10,20" fill="${c}"/><rect x="9" y="10" width="17" height="8" fill="${c}" opacity="0.35"/><rect x="9" y="12" width="17" height="4" fill="${c}"/><rect x="10" y="13" width="16" height="2" fill="#ffffff"/></svg>`;
+    }
     if (w.id === 'uranium') {
       return `<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="9" fill="${c}" opacity="0.35"/><circle cx="14" cy="14" r="6" fill="${c}"/><circle cx="14" cy="14" r="2.8" fill="#ffffff"/><rect x="13" y="2" width="2" height="4" fill="${c}"/><rect x="13" y="22" width="2" height="4" fill="${c}"/><rect x="2" y="13" width="4" height="2" fill="${c}"/><rect x="22" y="13" width="4" height="2" fill="${c}"/></svg>`;
     }
@@ -299,6 +413,104 @@
       return `<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="${c}" stroke-width="2" opacity="0.8"/><circle cx="14" cy="14" r="5" fill="${c}"/><circle cx="14" cy="14" r="2.4" fill="#07020c"/><path d="M5 14L10 11M23 14L18 17" stroke="#5ef2ff" stroke-width="2"/></svg>`;
     }
     return `<svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="6" fill="${c}"/></svg>`;
+  }
+
+  function getAbilityIconSvg(ab) {
+    const c = ab.color;
+    if (ab.id === 'dash') {
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M4 12h12M12 6l7 6-7 6" stroke="${c}" stroke-width="2.4" stroke-linecap="square"/><path d="M2 8h6M2 16h6" stroke="#ffffff" stroke-width="1.6" opacity="0.8"/></svg>`;
+    }
+    if (ab.id === 'mega_beam') {
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="2" y="7" width="20" height="10" fill="${c}" opacity="0.32"/><rect x="2" y="9.5" width="20" height="5" fill="${c}"/><rect x="2" y="11" width="20" height="2" fill="#ffffff"/><circle cx="6" cy="12" r="4" fill="#ffffff"/></svg>`;
+    }
+    if (ab.id === 'arc_lightning') {
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M14 2L5 13h6l-2 9 10-12h-6l1-8z" fill="${c}" stroke="#ffffff" stroke-width="1.2"/></svg>`;
+    }
+    return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><circle cx="12" cy="12" r="9" stroke="${c}" stroke-width="2.2"/><circle cx="12" cy="12" r="5" stroke="#ffffff" stroke-width="1.5" opacity="0.85"/><circle cx="12" cy="12" r="2.5" fill="${c}"/></svg>`;
+  }
+
+  const ABILITY_ORDER = Object.values(CONFIG.ABILITIES || {});
+  const abilityBtnEls = new Map();
+  if (ui.abilityBar && ABILITY_ORDER.length > 0) {
+    ui.abilityBar.innerHTML = '';
+    for (const ab of ABILITY_ORDER) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ability-btn';
+      btn.style.setProperty('--ab-color', ab.color);
+      btn.title = `[${ab.keyLabel}] ${ab.name} — ${ab.desc} (${(ab.cooldownMs / 1000).toFixed(1)}s CD)`;
+      btn.innerHTML = `
+        <div class="ability-top">
+          <span class="ability-key">${ab.keyLabel}</span>
+          <span class="ability-cd-text">RDY</span>
+        </div>
+        <span class="ability-icon">${getAbilityIconSvg(ab)}</span>
+        <span class="ability-name">${ab.name.toUpperCase()}</span>
+        <span class="ability-cd-fill" style="width:100%;"></span>
+      `;
+      btn.addEventListener('click', () => triggerAbility(ab.id));
+      ui.abilityBar.appendChild(btn);
+      abilityBtnEls.set(ab.id, {
+        btn,
+        cdText: btn.querySelector('.ability-cd-text'),
+        cdFill: btn.querySelector('.ability-cd-fill'),
+        ab
+      });
+    }
+  }
+
+  function triggerAbility(abilityId) {
+    if (!inGame || shopOpen || baseModalOpen || invOpen) return;
+    if (!latestSnapshot || !latestSnapshot.self || !latestSnapshot.self.alive) return;
+    if (isStoryMode()) {
+      storyAction('useAbility', { abilityId }, (res) => {
+        if (res && !res.ok && res.reason) {
+          pushFeedMessage(`${abilityId.toUpperCase()}: ${res.reason.toUpperCase()}`, 'danger');
+        }
+      });
+      return;
+    }
+    if (socket) {
+      socket.emit('useAbility', abilityId, (res) => {
+        if (res && !res.ok && res.reason) {
+          pushFeedMessage(`${abilityId.toUpperCase()}: ${res.reason.toUpperCase()}`, 'danger');
+        }
+      });
+    }
+  }
+
+  function updateAbilityHud(self) {
+    const cds = (self && self.abilityCooldowns) || {};
+    for (const [id, entry] of abilityBtnEls) {
+      const rem = Math.max(0, Number(cds[id]) || 0);
+      const onCd = rem > 0;
+      entry.btn.classList.toggle('on-cd', onCd);
+      entry.cdText.textContent = onCd ? `${(rem / 1000).toFixed(1)}s` : 'RDY';
+      const pct = onCd ? Math.max(0, Math.min(100, 100 - (rem / Math.max(1, entry.ab.cooldownMs)) * 100)) : 100;
+      entry.cdFill.style.width = `${pct}%`;
+    }
+  }
+
+  function updateSprintHud(self) {
+    if (!ui.btnSprint) return;
+    const eligible = Boolean(self && self.sprintEligible);
+    ui.btnSprint.classList.toggle('hidden', !eligible);
+    if (!eligible) {
+      controls.sprintHold = false;
+      controls.sprintToggle = false;
+      return;
+    }
+    const maxStam = self.sprintMaxStamina || 100;
+    const stam = Math.max(0, Math.min(maxStam, self.sprintStamina || 0));
+    const pct = Math.round((stam / Math.max(1, maxStam)) * 100);
+    const active = Boolean(self.sprintActive || controls.sprintToggle);
+    ui.btnSprint.classList.toggle('active', active);
+    ui.btnSprint.classList.toggle('depleted', stam <= 5);
+    ui.sprintState.textContent = self.sprintActive ? 'BOOST!' : (controls.sprintToggle ? 'ARMED' : `${pct}%`);
+    ui.sprintSub.textContent = isStoryMode()
+      ? `ROOKIE BOOST (LV.1-${(CONFIG.SPRINT && CONFIG.SPRINT.SOLO_MAX_LEVEL) || 5}) • +42% SPD`
+      : 'UNDERDOG BOOST • +42% SPEED';
+    ui.sprintBar.style.width = `${pct}%`;
   }
 
   // Init PixiJS renderer
@@ -322,7 +534,7 @@
 
   function renderTitleLegend() {
     ui.mineralLegend.innerHTML = '';
-    const list = gameMode === 'sp'
+    const list = isStoryMode()
       ? Object.values(CONFIG.SINGLEPLAYER.ITEMS).filter((i) => i.category === 'mineral')
       : Object.values(CONFIG.MINERALS).filter((m) => m.weight > 0);
     for (const m of list) {
@@ -477,50 +689,65 @@
 
   function refreshSaveStrip() {
     const summary = localSaveAdapter ? localSaveAdapter.getSummary() : null;
-    if (gameMode !== 'sp') {
+    if (!isStoryMode()) {
       ui.spSaveStrip.classList.add('hidden');
       return;
     }
     ui.spSaveStrip.classList.remove('hidden');
     if (summary) {
       const mapDef = CONFIG.SINGLEPLAYER.MAPS.find((m) => m.id === summary.mapId) || CONFIG.SINGLEPLAYER.MAPS[0];
-      const tag = auth && auth.isLoggedIn() ? 'CLOUD' : 'SAVED';
+      const tag = gameMode === 'coop' ? (auth && auth.isLoggedIn() ? 'CO-OP CLOUD' : 'CO-OP SAVE') : (auth && auth.isLoggedIn() ? 'CLOUD' : 'SAVED');
       ui.spSaveText.textContent = `${tag}: LV.${summary.level} • ${CRED}${summary.money} • ${mapDef.name.toUpperCase()}`;
       ui.btnResetSave.classList.remove('hidden');
-      ui.btnLaunchText.textContent = '[ CONTINUE EXPEDITION ]';
+      ui.btnLaunchText.textContent = gameMode === 'coop' ? '[ JOIN ONLINE STORY ]' : '[ CONTINUE OFFLINE ]';
     } else {
-      ui.spSaveText.textContent = auth && auth.isLoggedIn()
-        ? 'CLOUD ACCOUNT READY (NEW RUN)'
-        : 'LOCAL AUTO-SAVE READY (NO SAVE YET)';
+      ui.spSaveText.textContent = gameMode === 'coop'
+        ? 'ONLINE CO-OP STORY • SAVED PROGRESS & CO-OP BOSSES'
+        : (auth && auth.isLoggedIn() ? 'CLOUD ACCOUNT READY (NEW RUN)' : 'LOCAL AUTO-SAVE READY (NO SAVE YET)');
       ui.btnResetSave.classList.add('hidden');
-      ui.btnLaunchText.textContent = '[ START EXPEDITION ]';
+      ui.btnLaunchText.textContent = gameMode === 'coop' ? '[ LAUNCH CO-OP STORY ]' : '[ START OFFLINE ]';
     }
   }
 
   function setTitleMode(mode) {
-    gameMode = mode === 'sp' ? 'sp' : 'mp';
+    gameMode = (mode === 'sp' || mode === 'coop') ? mode : 'mp';
     ui.modeMp.classList.toggle('active', gameMode === 'mp');
     ui.modeMp.setAttribute('aria-selected', String(gameMode === 'mp'));
+    if (ui.modeCoop) {
+      ui.modeCoop.classList.toggle('active', gameMode === 'coop');
+      ui.modeCoop.setAttribute('aria-selected', String(gameMode === 'coop'));
+    }
     ui.modeSp.classList.toggle('active', gameMode === 'sp');
     ui.modeSp.setAttribute('aria-selected', String(gameMode === 'sp'));
 
-    if (gameMode === 'sp') {
-      ui.sectorTagText.textContent = '4-SECTOR EXPEDITION // LOCAL AUTO-SAVE';
-      ui.gameTagline.textContent = 'MINE ORES • SELL AT ISS BASE • HUNT WARDENS • WARP SECTORS';
+    if (gameMode === 'coop') {
+      ui.sectorTagText.textContent = 'ONLINE CO-OP STORY // SAVED PROGRESS & BOSS RAIDS';
+      ui.gameTagline.textContent = 'PLAY STORY ONLINE • FIGHT SECTOR BOSSES CO-OP • CLOUD SAVED';
       ui.controlsStrip.innerHTML = `
         <span><b>WASD</b> MOVE</span>
-        <span><b>1-6</b> EQUIP / 2x+E UPGRADE</span>
+        <span><b>SPC/R/C/V</b> ABILITIES</span>
         <span><b>I</b> CARGO</span>
-        <span><b>F</b> DOCK / WARP</span>
-        <span><b>Q</b> HEAL</span>
+        <span><b>F</b> DOCK / BOSS PORTAL</span>
+        <span><b>SHIFT</b> ROOKIE SPRINT</span>
+      `;
+      renderer.setSectorTheme('copper_jupiter', CONFIG.SINGLEPLAYER.WORLD_WIDTH, CONFIG.SINGLEPLAYER.WORLD_HEIGHT, 0xe07a3d);
+    } else if (gameMode === 'sp') {
+      ui.sectorTagText.textContent = 'OFFLINE STORY // 4 SECTORS & GATEKEEPER BOSSES';
+      ui.gameTagline.textContent = 'MINE ORES • DEFEAT SECTOR BOSSES • UPGRADE SHIPS';
+      ui.controlsStrip.innerHTML = `
+        <span><b>WASD</b> MOVE</span>
+        <span><b>SPC/R/C/V</b> ABILITIES</span>
+        <span><b>I</b> CARGO</span>
+        <span><b>F</b> DOCK / BOSS PORTAL</span>
+        <span><b>SHIFT</b> ROOKIE SPRINT</span>
       `;
       renderer.setSectorTheme('copper_jupiter', CONFIG.SINGLEPLAYER.WORLD_WIDTH, CONFIG.SINGLEPLAYER.WORLD_HEIGHT, 0xe07a3d);
     } else {
       ui.sectorTagText.textContent = 'DEEP SECTOR 09 // LIVE MULTIPLAYER';
-      ui.gameTagline.textContent = 'MINE RARE ORES • SURVIVE ASTEROIDS • OUTGUN PILOTS';
+      ui.gameTagline.textContent = 'MINE RARE ORES • UPGRADE SHIPS MID-GAME • OUTGUN PILOTS';
       ui.controlsStrip.innerHTML = `
         <span><b>WASD</b> MOVE</span>
-        <span><b>1-5</b> EQUIP / 2x+E UPGRADE</span>
+        <span><b>SPC/R/C/V</b> ABILITIES</span>
         <span><b>Q</b> PATCH HULL</span>
         <span><b>X</b> NEBULA SHIELD</span>
         <span><b>B</b> ARMORY</span>
@@ -529,13 +756,14 @@
       renderer.setSectorTheme(null, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT, 0xff4757);
     }
     if (ui.serverUrlRow) {
-      ui.serverUrlRow.classList.toggle('hidden', !(isNativeMobile && gameMode === 'mp'));
+      ui.serverUrlRow.classList.toggle('hidden', !(isNativeMobile && (gameMode === 'mp' || gameMode === 'coop')));
     }
     refreshSaveStrip();
     renderTitleLegend();
   }
 
   ui.modeMp.addEventListener('click', () => setTitleMode('mp'));
+  if (ui.modeCoop) ui.modeCoop.addEventListener('click', () => setTitleMode('coop'));
   ui.modeSp.addEventListener('click', () => setTitleMode('sp'));
   ui.btnResetSave.addEventListener('click', () => {
     if (!resetSaveArmed) {
@@ -588,16 +816,58 @@
     socket = io(normalized, { autoConnect: true, timeout: 6000 });
 
     socket.on('connect', () => {
-      if (gameMode === 'mp') selfId = socket.id;
+      if (gameMode === 'mp' || gameMode === 'coop') selfId = socket.id;
     });
 
     socket.on('state', (snapshot) => {
-      if (gameMode === 'sp') return;
+      if (isStoryMode()) return;
       latestSnapshot = snapshot;
       renderer.handleServerEvents(snapshot.events, selfId);
       if (sfx) sfx.handleEvents(snapshot.events, selfId, renderer.camera);
       processFeedEvents(snapshot.events);
       updateHud(snapshot);
+    });
+
+    socket.on('coopState', (snapshot) => {
+      if (gameMode !== 'coop') return;
+      latestSnapshot = snapshot;
+      const sp = snapshot.singleplayer;
+      if (sp && sp.map) {
+        const mapKey = `${sp.map.id}|${snapshot.worldWidth}|${snapshot.worldHeight}`;
+        if (lastRenderedMapKey !== mapKey) {
+          lastRenderedMapKey = mapKey;
+          renderer.clearWorldEntities();
+          renderer.setSectorTheme(sp.inBossArena ? null : sp.map.bgTheme, snapshot.worldWidth, snapshot.worldHeight, sp.map.accentInt);
+          if (snapshot.self) {
+            renderer.camera.x = snapshot.self.x;
+            renderer.camera.y = snapshot.self.y;
+          }
+          if (music) music.playRandomForContext(sp.inBossArena ? 'mp' : sp.map.id);
+        }
+      }
+      renderer.handleServerEvents(snapshot.events, selfId);
+      if (sfx) sfx.handleEvents(snapshot.events, selfId, renderer.camera);
+      processFeedEvents(snapshot.events);
+      updateHud(snapshot);
+      if (baseModalOpen && snapshot.self && sp) {
+        const bKey = `${baseTab}|${snapshot.self.money}|${sp.cargoUsed}|${sp.quantumBagUsed}|${snapshot.self.shipId}|${snapshot.self.weapon}|${sp.activeMission ? sp.activeMission.id + ':' + sp.activeMission.canDeliver : ''}`;
+        if (bKey !== lastBaseRenderKey) {
+          lastBaseRenderKey = bKey;
+          renderBaseModal();
+        }
+      }
+    });
+
+    socket.on('coopSaveSync', (savePayload) => {
+      if (localSaveAdapter && savePayload) {
+        localSaveAdapter.save(savePayload);
+      }
+    });
+
+    socket.on('coopBossInvite', (invite) => {
+      if (gameMode === 'coop' && inGame) {
+        showBossInviteToast(invite);
+      }
     });
 
     return socket;
@@ -671,8 +941,8 @@
       }
     };
 
-    if (gameMode === 'sp' && spWorld) {
-      handleRes(spWorld.upgradeWeapon(weaponId));
+    if (isStoryMode()) {
+      storyAction('upgradeWeapon', { weaponId }, handleRes);
     } else {
       socket.emit('upgradeWeapon', weaponId, handleRes);
     }
@@ -687,7 +957,7 @@
   }
 
   function toggleInventory(force) {
-    if (!inGame || gameMode !== 'sp') return;
+    if (!inGame || !isStoryMode()) return;
     invOpen = typeof force === 'boolean' ? force : !invOpen;
     if (invOpen) {
       baseModalOpen = false;
@@ -699,8 +969,9 @@
   }
 
   function openBaseModal(force, tabName) {
-    if (!inGame || gameMode !== 'sp' || !spWorld) return;
-    if (force !== false && !spWorld.isNearStation()) {
+    if (!inGame || !isStoryMode()) return;
+    const nearStation = spWorld ? spWorld.isNearStation() : Boolean(latestSnapshot && latestSnapshot.singleplayer && latestSnapshot.singleplayer.nearStation);
+    if (force !== false && !nearStation) {
       pushFeedMessage('FLY TO THE ISS BASE (CENTER) TO DOCK', 'danger');
       return;
     }
@@ -712,6 +983,7 @@
       for (const b of ui.baseModal.querySelectorAll('.base-tab')) {
         b.classList.toggle('active', b.dataset.tab === baseTab);
       }
+      lastBaseRenderKey = '';
     }
     ui.baseModal.classList.toggle('hidden', !baseModalOpen);
     if (baseModalOpen) renderBaseModal();
@@ -723,7 +995,7 @@
     if (force === false && upgradePreviewWeaponId) {
       closeUpgradePreview();
     }
-    if (gameMode === 'sp') {
+    if (isStoryMode()) {
       if (force === false) {
         openBaseModal(false);
         return;
@@ -740,24 +1012,34 @@
   }
 
   function triggerInteract() {
-    if (!inGame || gameMode !== 'sp' || !spWorld) return;
-    const portal = spWorld.getNearestPortal();
-    if (portal) {
-      const res = spWorld.warpThroughPortal(portal.id);
-      if (res.ok) {
-        renderer.clearWorldEntities();
-        renderer.setSectorTheme(res.map.bgTheme, spWorld.W, spWorld.H, res.map.accentInt);
-        renderer.camera.x = spWorld.player.x;
-        renderer.camera.y = spWorld.player.y;
-        lastHotbarKey = '';
-        if (music) music.playRandomForContext(res.map.id);
-        pushFeedMessage(`WARPED TO SECTOR ${res.map.index}: ${res.map.name.toUpperCase()}`, 'good');
-      } else if (res.reason) {
-        pushFeedMessage(res.reason.toUpperCase(), 'danger');
-      }
+    if (!inGame || !isStoryMode()) return;
+    const sp = latestSnapshot && latestSnapshot.singleplayer;
+    const nearPortal = spWorld ? spWorld.getNearestPortal() : (sp && sp.nearPortal);
+    if (nearPortal) {
+      storyAction('warpThroughPortal', { portalId: nearPortal.id }, (res) => {
+        if (res && res.ok) {
+          if (spWorld) {
+            const snap = spWorld.getSnapshot();
+            renderer.clearWorldEntities();
+            renderer.setSectorTheme(snap.singleplayer.inBossArena ? null : snap.singleplayer.map.bgTheme, spWorld.W, spWorld.H, snap.singleplayer.map.accentInt);
+            renderer.camera.x = spWorld.player.x;
+            renderer.camera.y = spWorld.player.y;
+            lastHotbarKey = '';
+            if (music) music.playRandomForContext(snap.singleplayer.inBossArena ? 'mp' : snap.singleplayer.map.id);
+            if (snap.singleplayer.inBossArena && snap.boss) {
+              pushFeedMessage(`⚔ BOSS ARENA: ${snap.boss.name} (${snap.boss.role})`, 'danger');
+            } else {
+              pushFeedMessage(`WARPED TO SECTOR ${snap.singleplayer.map.index}: ${snap.singleplayer.map.name.toUpperCase()}`, 'good');
+            }
+          }
+        } else if (res && res.reason) {
+          pushFeedMessage(res.reason.toUpperCase(), 'danger');
+        }
+      });
       return;
     }
-    if (spWorld.isNearStation()) {
+    const nearStation = spWorld ? spWorld.isNearStation() : Boolean(sp && sp.nearStation);
+    if (nearStation) {
       openBaseModal(true);
     }
   }
@@ -770,7 +1052,7 @@
   }
 
   function triggerShield() {
-    if (!inGame || gameMode === 'sp') return;
+    if (!inGame || isStoryMode()) return;
     socket.emit('activateShield', (res) => {
       if (res && !res.ok && res.reason) {
         pushFeedMessage(`SHIELD: ${res.reason.toUpperCase()}`, 'danger');
@@ -780,9 +1062,10 @@
 
   function triggerPatchHull() {
     if (!inGame) return;
-    if (gameMode === 'sp' && spWorld) {
-      const res = spWorld.buyRepair();
-      if (res && !res.ok && res.reason) pushFeedMessage(`PATCH HULL: ${res.reason.toUpperCase()}`, 'danger');
+    if (isStoryMode()) {
+      storyAction('buyRepair', {}, (res) => {
+        if (res && !res.ok && res.reason) pushFeedMessage(`PATCH HULL: ${res.reason.toUpperCase()}`, 'danger');
+      });
       return;
     }
     socket.emit('buyRepair', (res) => {
@@ -829,13 +1112,13 @@
         closeUpgradePreview();
       }
       if (!alreadyEquipped) {
-        if (gameMode === 'sp' && spWorld) spWorld.buyWeapon(w.id);
+        if (isStoryMode()) storyAction('buyWeapon', { weaponId: w.id });
         else socket.emit('buyWeapon', w.id);
       }
       flashHotbarLabel(w, lv);
     } else if (self.money >= w.price) {
       closeUpgradePreview();
-      if (gameMode === 'sp') openBaseModal(true, 'weapons');
+      if (isStoryMode()) openBaseModal(true, 'weapons');
       else toggleShop(true);
     }
   }
@@ -850,7 +1133,7 @@
     const nextIdx = (curIdx + dir + ownedOrdered.length) % ownedOrdered.length;
     const target = ownedOrdered[nextIdx];
     const lv = (self.weaponLevels && self.weaponLevels[target.id]) || 1;
-    if (gameMode === 'sp' && spWorld) spWorld.buyWeapon(target.id);
+    if (isStoryMode()) storyAction('buyWeapon', { weaponId: target.id });
     else socket.emit('buyWeapon', target.id);
     flashHotbarLabel(target, lv);
   }
@@ -881,18 +1164,21 @@
     onToggleInventory: (force) => toggleInventory(force),
     onInteract: () => triggerInteract(),
     onToggleMusic: () => handleToggleMusic(),
-    onTouchActivated: () => syncTouchControlsVisibility()
+    onTouchActivated: () => syncTouchControlsVisibility(),
+    onUseAbility: (id) => triggerAbility(id)
   });
 
   function applyModeHudChrome() {
-    const isSp = gameMode === 'sp';
-    ui.spStatusBars.classList.toggle('hidden', !isSp);
+    const isStory = isStoryMode();
+    ui.spStatusBars.classList.toggle('hidden', !isStory);
     ui.spShieldWrap.classList.remove('hidden');
-    ui.spSectorPanel.classList.toggle('hidden', !isSp);
-    ui.hudBoard.classList.toggle('hidden', isSp);
-    ui.btnShield.classList.toggle('hidden', isSp);
-    ui.btnShopLabel.textContent = isSp ? 'ISS BASE' : 'ARMORY';
+    ui.spSectorPanel.classList.toggle('hidden', !isStory);
+    ui.hudBoard.classList.toggle('hidden', isStory);
+    ui.btnShield.classList.toggle('hidden', isStory);
+    ui.btnShopLabel.textContent = isStory ? 'ISS BASE' : 'ARMORY';
     ui.contextActionPill.classList.add('hidden');
+    if (ui.bossHud) ui.bossHud.classList.add('hidden');
+    if (ui.coopInviteToast) ui.coopInviteToast.classList.add('hidden');
   }
 
   function returnToMainMenu() {
@@ -900,16 +1186,22 @@
       spWorld.save();
       if (auth && auth.isLoggedIn()) auth.pushSaveNow(spWorld.serializeProgress());
     }
+    if (gameMode === 'coop' && socket && socket.connected) {
+      socket.emit('coopLeave');
+    }
     inGame = false;
     shopOpen = false;
     invOpen = false;
     baseModalOpen = false;
+    lastRenderedMapKey = '';
     closeUpgradePreview();
     ui.hud.classList.add('hidden');
     ui.deathScreen.classList.add('hidden');
     ui.shopDrawer.classList.add('hidden');
     ui.inventoryDrawer.classList.add('hidden');
     ui.baseModal.classList.add('hidden');
+    if (ui.bossHud) ui.bossHud.classList.add('hidden');
+    if (ui.coopInviteToast) ui.coopInviteToast.classList.add('hidden');
     ui.titleScreen.classList.remove('hidden');
     renderer.clearWorldEntities();
     lastHotbarKey = '';
@@ -955,6 +1247,7 @@
     }
 
     spWorld = null;
+    lastRenderedMapKey = '';
     renderer.clearWorldEntities();
     renderer.setSectorTheme(null, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT, 0xff4757);
     applyModeHudChrome();
@@ -967,11 +1260,36 @@
     }
     const mpSocket = ensureSocket(chosenUrl);
     if (!mpSocket) {
-      pushFeedMessage('MULTIPLAYER UNAVAILABLE OFFLINE', 'danger');
+      pushFeedMessage('ONLINE SERVER UNAVAILABLE — TRY STORY OFFLINE', 'danger');
       return;
     }
 
     const doJoin = () => {
+      if (gameMode === 'coop') {
+        const localSave = localSaveAdapter ? localSaveAdapter.load() : null;
+        mpSocket.emit('coopJoin', {
+          name,
+          colorId: selectedColorId,
+          token: auth && auth.token ? auth.token : null,
+          localSave
+        }, (res) => {
+          if (res && res.ok) {
+            selfId = res.id;
+            inGame = true;
+            lastHotbarKey = '';
+            lastShopKey = '';
+            ui.titleScreen.classList.add('hidden');
+            ui.deathScreen.classList.add('hidden');
+            ui.hud.classList.remove('hidden');
+            document.body.classList.add('in-game');
+            toggleShop(false);
+            syncTouchControlsVisibility();
+            pushFeedMessage(res.cloudLinked ? 'ONLINE CO-OP STORY • CLOUD SAVE ACTIVE' : 'ONLINE CO-OP STORY • CONNECTED', 'good');
+          }
+        });
+        return;
+      }
+
       mpSocket.emit('join', { name, colorId: selectedColorId }, (res) => {
         if (res && res.ok) {
           selfId = res.id;
@@ -1018,21 +1336,29 @@
   }
 
   function respawnSolo() {
-    if (!spWorld) return;
-    spWorld.respawnAtBase();
-    inGame = true;
-    ui.deathScreen.classList.add('hidden');
-    ui.hud.classList.remove('hidden');
-    document.body.classList.add('in-game');
-    latestSnapshot = spWorld.getSnapshot();
-    updateHud(latestSnapshot);
-    syncTouchControlsVisibility();
-    pushFeedMessage('RESPAWNED AT ISS BASE', 'good');
+    if (!isStoryMode()) return;
+    storyAction('respawnAtBase', {}, () => {
+      inGame = true;
+      ui.deathScreen.classList.add('hidden');
+      ui.hud.classList.remove('hidden');
+      document.body.classList.add('in-game');
+      if (spWorld) {
+        const snap = spWorld.getSnapshot();
+        renderer.clearWorldEntities();
+        renderer.setSectorTheme(snap.singleplayer.map.bgTheme, spWorld.W, spWorld.H, snap.singleplayer.map.accentInt);
+        renderer.camera.x = spWorld.player.x;
+        renderer.camera.y = spWorld.player.y;
+        latestSnapshot = snap;
+        updateHud(latestSnapshot);
+      }
+      syncTouchControlsVisibility();
+      pushFeedMessage('RESPAWNED AT ISS BASE', 'good');
+    });
   }
 
   ui.btnLaunch.addEventListener('click', launchGame);
   ui.btnRespawn.addEventListener('click', () => {
-    if (gameMode === 'sp') respawnSolo();
+    if (isStoryMode()) respawnSolo();
     else launchGame();
   });
   ui.btnDeathMenu.addEventListener('click', returnToMainMenu);
@@ -1057,7 +1383,7 @@
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !ui.deathScreen.classList.contains('hidden')) {
-      if (gameMode === 'sp') respawnSolo();
+      if (isStoryMode()) respawnSolo();
       else launchGame();
     }
   });
@@ -1065,6 +1391,12 @@
   ui.btnShield.addEventListener('click', triggerShield);
   ui.btnHudHeal.addEventListener('click', triggerPatchHull);
   ui.hotbarUpgradeSlot.addEventListener('click', confirmPreviewUpgrade);
+
+  if (ui.btnSprint) {
+    ui.btnSprint.addEventListener('click', () => {
+      controls.sprintToggle = !controls.sprintToggle;
+    });
+  }
 
   ui.btnShopToggle.addEventListener('click', () => toggleShop());
   ui.btnShopClose.addEventListener('click', () => toggleShop(false));
@@ -1122,7 +1454,7 @@
           document.body.classList.remove('in-game');
           if (music) music.setDocked(false);
           ui.deathCause.textContent = ev.cause;
-          if (gameMode === 'sp') {
+          if (isStoryMode()) {
             ui.deathStat1Label.textContent = 'UNSOLD CARGO LOST';
             ui.deathStat2Label.textContent = 'CREDITS & LEVEL KEPT';
             ui.deathScore.textContent = `${ev.lostCargo || 0} ITEMS`;
@@ -1159,6 +1491,12 @@
         pushFeedMessage(`★ FULL HAUL +20% BONUS! (+${CRED}${ev.bonusAmount})`, 'good');
       } else if (ev.type === 'spAnomalySpawn') {
         pushFeedMessage(`★ ANOMALY DETECTED: ${ev.name.toUpperCase()}!`, 'good');
+      } else if (ev.type === 'spBossPhase2') {
+        pushFeedMessage(`⚡ ${ev.name} ENTERED PHASE 2 OVERDRIVE!`, 'danger');
+      } else if (ev.type === 'spBossDefeated') {
+        pushFeedMessage(`★ BOSS DEFEATED: ${ev.bossName} (+${CRED}${ev.rewardMoney} / +${ev.rewardXp} XP) — PORTAL OPEN!`, 'good');
+      } else if (ev.type === 'spBossAllyJoined') {
+        pushFeedMessage(`⚔ ${ev.name} JOINED YOUR CO-OP BOSS FIGHT (${ev.coopCount} PILOTS)!`, 'good');
       } else if (ev.type === 'spAnomalyCleared') {
         pushFeedMessage(`★ CLEARED ${ev.name.toUpperCase()} (+${CRED}${ev.bonus})`, 'good');
       } else if (ev.type === 'enemyKilled' && ev.isWarden) {
@@ -1247,6 +1585,8 @@
     }
 
     updateHealHud(self);
+    updateSprintHud(self);
+    updateAbilityHud(self);
     renderHotbar(self);
     renderUpgradeSlot(self);
 
@@ -1650,8 +1990,39 @@
     ui.spCargoFill.style.width = `${cargoPct}%`;
     ui.spCargoFill.classList.toggle('full', cargoPct >= 100);
 
-    ui.spSectorName.textContent = `S${sp.map.index}: ${sp.map.name.toUpperCase()}`;
+    const onlineTag = sp.isOnlineCoop ? ` • ${sp.roomPlayerCount || 1} CO-OP` : '';
+    ui.spSectorName.textContent = sp.inBossArena
+      ? `⚔ ${sp.map.name.toUpperCase()}${onlineTag}`
+      : `S${sp.map.index}: ${sp.map.name.toUpperCase()}${onlineTag}`;
     ui.spSectorName.style.color = sp.map.accentColor;
+
+    // Boss Health Bar HUD
+    if (ui.bossHud) {
+      const boss = snapshot.boss;
+      const showBoss = Boolean(sp.inBossArena && boss && boss.alive);
+      ui.bossHud.classList.toggle('hidden', !showBoss);
+      if (showBoss) {
+        ui.bossHudName.textContent = boss.name;
+        ui.bossHudName.style.color = boss.color || '#ffd23f';
+        const liveCallout = boss.shieldActive
+          ? '🛡 AEGIS SHIELD (-65% DMG)'
+          : (boss.patternLabel || boss.role || 'SECTOR GATEKEEPER');
+        ui.bossHudRole.textContent = `${boss.role || 'GATEKEEPER'} • ${liveCallout}`;
+        ui.bossHudRole.style.color = boss.state === 'recover'
+          ? '#7dff3a'
+          : (boss.shieldActive ? '#5ef2ff' : (boss.state === 'phase_shift' ? '#ff4757' : ''));
+        ui.bossHudPhase.textContent = boss.phase >= 2 ? 'PHASE 2 • ENRAGED' : 'PHASE 1';
+        ui.bossHudPhase.classList.toggle('enraged', boss.phase >= 2);
+        ui.bossHudCoop.textContent = boss.coopCount > 1 ? `CO-OP ×${boss.coopCount}` : 'SOLO';
+        if (ui.btnBossInvite) ui.btnBossInvite.classList.toggle('hidden', !sp.isOnlineCoop);
+        const bpct = Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100));
+        ui.bossHpFill.style.width = `${bpct}%`;
+        ui.bossHpFill.style.background = boss.phase >= 2
+          ? 'linear-gradient(90deg, #ff3b4e, #ffd23f)'
+          : `linear-gradient(90deg, ${boss.color || '#ff9f43'}, #ffd23f)`;
+        ui.bossHpText.textContent = `${boss.hp} / ${boss.maxHp}`;
+      }
+    }
 
     ui.spSectorPips.innerHTML = CONFIG.SINGLEPLAYER.MAPS.map((m) => {
       const unlocked = sp.unlockedMaps.includes(m.id);
@@ -1668,7 +2039,9 @@
     if (sp.nearPortal) {
       ui.contextActionPill.classList.remove('hidden');
       ui.contextActionPill.classList.add('portal');
-      ui.contextActionPill.textContent = `[F] WARP TO ${sp.nearPortal.label} • REC. LV.${sp.nearPortal.recommendedLevel}`;
+      ui.contextActionPill.textContent = sp.nearPortal.needsBoss
+        ? `[F] CHALLENGE BOSS: ${sp.nearPortal.bossName} • REC. LV.${sp.nearPortal.recommendedLevel}`
+        : `[F] WARP TO ${sp.nearPortal.label} • REC. LV.${sp.nearPortal.recommendedLevel}`;
     } else if (sp.nearStation) {
       ui.contextActionPill.classList.remove('hidden', 'portal');
       if (sp.readyMissionCount > 0) {
@@ -1812,8 +2185,8 @@
   }
 
   function renderBaseModal() {
-    if (!spWorld) return;
-    const snap = spWorld.getSnapshot();
+    const snap = spWorld ? spWorld.getSnapshot() : latestSnapshot;
+    if (!snap || !snap.singleplayer || !snap.self) return;
     const self = snap.self;
     const sp = snap.singleplayer;
     ui.baseMoney.textContent = self.money;
@@ -1857,12 +2230,10 @@
         </div>
       `;
       banner.querySelector('.btn-sell-surplus').addEventListener('click', () => {
-        spWorld.sellSurplusCargo();
-        renderBaseModal();
+        storyAction('sellSurplusCargo');
       });
       banner.querySelector('.btn-sell-all').addEventListener('click', () => {
-        spWorld.sellAllCargo();
-        renderBaseModal();
+        storyAction('sellAllCargo');
       });
       ui.baseContent.appendChild(banner);
 
@@ -1897,12 +2268,10 @@
             </div>
           `;
           row.querySelector('.sell-one').addEventListener('click', () => {
-            spWorld.sellItem(itemId, 1);
-            renderBaseModal();
+            storyAction('sellItem', { itemId, qty: 1 });
           });
           row.querySelector('.sell-stack').addEventListener('click', () => {
-            spWorld.sellItem(itemId, null);
-            renderBaseModal();
+            storyAction('sellItem', { itemId, qty: null });
           });
           ui.baseContent.appendChild(row);
         }
@@ -1931,16 +2300,16 @@
         </div>
       `;
       qBanner.querySelector('.btn-q-surplus').addEventListener('click', () => {
-        const res = spWorld.depositAllToQuantumBag({ keepMissionItems: true });
-        if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
-        else pushFeedMessage(`STORED ${res.count} SURPLUS ITEMS IN QUANTUM BAG`, 'good');
-        renderBaseModal();
+        storyAction('depositAllToQuantumBag', { keepMissionItems: true }, (res) => {
+          if (res && !res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+          else if (res && res.ok) pushFeedMessage(`STORED ${res.count} SURPLUS ITEMS IN QUANTUM BAG`, 'good');
+        });
       });
       qBanner.querySelector('.btn-q-all').addEventListener('click', () => {
-        const res = spWorld.depositAllToQuantumBag({ keepMissionItems: false });
-        if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
-        else pushFeedMessage(`STORED ${res.count} ITEMS IN QUANTUM BAG`, 'good');
-        renderBaseModal();
+        storyAction('depositAllToQuantumBag', { keepMissionItems: false }, (res) => {
+          if (res && !res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+          else if (res && res.ok) pushFeedMessage(`STORED ${res.count} ITEMS IN QUANTUM BAG`, 'good');
+        });
       });
       ui.baseContent.appendChild(qBanner);
 
@@ -1979,9 +2348,9 @@
             </div>
           `;
           const doDep = (n) => {
-            const res = spWorld.depositToQuantumBag(itemId, n);
-            if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
-            renderBaseModal();
+            storyAction('depositToQuantumBag', { itemId, qty: n }, (res) => {
+              if (res && !res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+            });
           };
           row.querySelector('.q-dep-1').addEventListener('click', () => doDep(1));
           const b5 = row.querySelector('.q-dep-5');
@@ -2023,9 +2392,9 @@
             </div>
           `;
           const doTake = (n) => {
-            const res = spWorld.withdrawFromQuantumBag(itemId, n);
-            if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
-            renderBaseModal();
+            storyAction('withdrawFromQuantumBag', { itemId, qty: n }, (res) => {
+              if (res && !res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+            });
           };
           row.querySelector('.q-take-1').addEventListener('click', () => doTake(1));
           const t5 = row.querySelector('.q-take-5');
@@ -2075,8 +2444,7 @@
           </div>
         `;
         card.querySelector('button').addEventListener('click', () => {
-          spWorld.buyShip(s.id);
-          renderBaseModal();
+          storyAction('buyShip', { shipId: s.id });
         });
         grid.appendChild(card);
       }
@@ -2100,8 +2468,7 @@
         </div>
       `;
       repairCard.querySelector('button').addEventListener('click', () => {
-        spWorld.stationRepair();
-        renderBaseModal();
+        storyAction('stationRepair');
       });
       grid.appendChild(repairCard);
 
@@ -2120,7 +2487,6 @@
         `;
         card.querySelector('button').addEventListener('click', () => {
           onBuy();
-          renderBaseModal();
         });
         grid.appendChild(card);
       };
@@ -2134,7 +2500,7 @@
         maxLv: maxHull,
         statText: `MAX HP: ${self.maxHp}`,
         price: hullPrice,
-        onBuy: () => spWorld.buyHullUpgrade()
+        onBuy: () => storyAction('buyHullUpgrade')
       });
 
       const spdLvs = CONFIG.SINGLEPLAYER.UPGRADES.speed.levels;
@@ -2146,7 +2512,7 @@
         maxLv: spdLvs.length - 1,
         statText: nextSpd ? `${Math.round(spdLvs[self.speedLevel].mult * 100)}% → ${Math.round(nextSpd.mult * 100)}%` : `${Math.round(spdLvs[self.speedLevel].mult * 100)}% MAX`,
         price: nextSpd ? nextSpd.price : null,
-        onBuy: () => spWorld.buySpeedUpgrade()
+        onBuy: () => storyAction('buySpeedUpgrade')
       });
 
       const cgLvs = CONFIG.SINGLEPLAYER.UPGRADES.cargo.levels;
@@ -2158,7 +2524,7 @@
         maxLv: cgLvs.length - 1,
         statText: nextCg ? `${cgLvs[self.cargoLevel].capacity} → ${nextCg.capacity} UNITS` : `${cgLvs[self.cargoLevel].capacity} MAX`,
         price: nextCg ? nextCg.price : null,
-        onBuy: () => spWorld.buyCargoUpgrade()
+        onBuy: () => storyAction('buyCargoUpgrade')
       });
 
       const magLvs = CONFIG.TOOLS.magnet.levels;
@@ -2170,7 +2536,7 @@
         maxLv: magLvs.length - 1,
         statText: nextMag ? `${magLvs[self.magnetLevel].radius}px → ${nextMag.radius}px` : `${magLvs[self.magnetLevel].radius}px MAX`,
         price: nextMag ? nextMag.price : null,
-        onBuy: () => spWorld.buyMagnetUpgrade()
+        onBuy: () => storyAction('buyMagnetUpgrade')
       });
 
       const exLvs = CONFIG.SINGLEPLAYER.UPGRADES.extractor.levels;
@@ -2182,13 +2548,14 @@
         maxLv: exLvs.length - 1,
         statText: nextEx ? `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% → +${Math.round(nextEx.sellBonusPct * 100)}% ${CRED}` : `+${Math.round(exLvs[self.extractorLevel].sellBonusPct * 100)}% MAX`,
         price: nextEx ? nextEx.price : null,
-        onBuy: () => spWorld.buyExtractorUpgrade()
+        onBuy: () => storyAction('buyExtractorUpgrade')
       });
 
       const srLvs = CONFIG.SINGLEPLAYER.UPGRADES.shieldRegen.levels;
-      const curSr = spWorld.getShieldRegenPerSec(self.shipId, self.shieldRegenLevel);
+      const curSr = sp.shieldRegenPerSec || 3;
       const nextSr = srLvs[self.shieldRegenLevel + 1];
-      const nextSrVal = nextSr ? spWorld.getShieldRegenPerSec(self.shipId, self.shieldRegenLevel + 1) : curSr;
+      const shipDef = CONFIG.SINGLEPLAYER.SHIPS[self.shipId] || CONFIG.SINGLEPLAYER.SHIPS.scout;
+      const nextSrVal = nextSr ? Math.round((shipDef.baseShieldRegen || 3) * nextSr.mult + nextSr.flatBonus) : curSr;
       addCard({
         title: 'SHIELD REGENERATOR',
         desc: 'Boosts automatic shield energy regeneration per second.',
@@ -2196,7 +2563,7 @@
         maxLv: srLvs.length - 1,
         statText: nextSr ? `+${curSr}/s → +${nextSrVal}/s` : `+${curSr}/s MAX`,
         price: nextSr ? nextSr.price : null,
-        onBuy: () => spWorld.buyShieldRegenUpgrade()
+        onBuy: () => storyAction('buyShieldRegenUpgrade')
       });
 
       ui.baseContent.appendChild(grid);
@@ -2306,29 +2673,29 @@
         `;
         for (const pullBtn of card.querySelectorAll('.btn-pull-bag')) {
           pullBtn.addEventListener('click', () => {
-            const res = spWorld.withdrawFromQuantumBag(pullBtn.dataset.pullItem, Number(pullBtn.dataset.pullQty));
-            if (!res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
-            renderBaseModal();
+            storyAction('withdrawFromQuantumBag', { itemId: pullBtn.dataset.pullItem, qty: Number(pullBtn.dataset.pullQty) }, (res) => {
+              if (res && !res.ok) pushFeedMessage(res.reason.toUpperCase(), 'danger');
+            });
           });
         }
         card.querySelector('.deliver-btn').addEventListener('click', () => {
-          const res = spWorld.deliverMission(m.id);
-          if (res && res.ok) {
-            const takenStr = Array.isArray(res.deliveredItems) && res.deliveredItems.length
-              ? ` (Took ${res.deliveredItems.map((d) => `${d.qty} ${d.name}`).join(', ')} from cargo.)`
-              : '';
-            lastNpcFeedback = {
-              mapId: sp.map.id,
-              text: `${res.thanksQuote || 'Pleasure doing business with you.'}${takenStr} Next up: ${res.nextMission ? res.nextMission.title : 'new order ready'}.`
-            };
-            if (sfx) sfx.playBuy && sfx.playBuy();
-          }
-          renderBaseModal();
+          storyAction('deliverMission', { missionId: m.id }, (res) => {
+            if (res && res.ok) {
+              const takenStr = Array.isArray(res.deliveredItems) && res.deliveredItems.length
+                ? ` (Took ${res.deliveredItems.map((d) => `${d.qty} ${d.name}`).join(', ')} from cargo.)`
+                : '';
+              lastNpcFeedback = {
+                mapId: sp.map.id,
+                text: `${res.thanksQuote || 'Pleasure doing business with you.'}${takenStr} Next up: ${res.nextMission ? res.nextMission.title : 'new order ready'}.`
+              };
+              if (sfx) sfx.playBuy && sfx.playBuy();
+            }
+          });
         });
         card.querySelector('.reroll').addEventListener('click', () => {
-          spWorld.rerollMission(m.id);
-          lastNpcFeedback = { mapId: sp.map.id, text: 'Alright, I’ve got another job on the board. Streak reset.' };
-          renderBaseModal();
+          storyAction('rerollMission', { missionId: m.id }, () => {
+            lastNpcFeedback = { mapId: sp.map.id, text: 'Alright, I’ve got another job on the board. Streak reset.' };
+          });
         });
         cWrap.appendChild(card);
       }
@@ -2416,14 +2783,12 @@
         </div>
       `;
       card.querySelector('.main-btn').addEventListener('click', () => {
-        spWorld.buyWeapon(w.id);
-        renderBaseModal();
+        storyAction('buyWeapon', { weaponId: w.id });
       });
       const upBtn = card.querySelector('.wc-btn.upgrade');
       if (upBtn) {
         upBtn.addEventListener('click', () => {
-          spWorld.upgradeWeapon(w.id);
-          renderBaseModal();
+          storyAction('upgradeWeapon', { weaponId: w.id });
         });
       }
       grid.appendChild(card);
@@ -2491,6 +2856,21 @@
           minimapCtx.beginPath();
           minimapCtx.arc(ax, ay, 4, 0, Math.PI * 2);
           minimapCtx.fill();
+        }
+      }
+      if (snapshot.boss && snapshot.boss.alive) {
+        const bx = snapshot.boss.x * scaleX;
+        const by = snapshot.boss.y * scaleY;
+        minimapCtx.fillStyle = snapshot.boss.color || '#ff4757';
+        minimapCtx.beginPath();
+        minimapCtx.arc(bx, by, 5.5, 0, Math.PI * 2);
+        minimapCtx.fill();
+      }
+      if (snapshot.players) {
+        for (const pl of snapshot.players) {
+          if (pl.id === selfId || !pl.alive) continue;
+          minimapCtx.fillStyle = '#5ef2ff';
+          minimapCtx.fillRect(pl.x * scaleX - 2, pl.y * scaleY - 2, 4, 4);
         }
       }
       if (snapshot.self && snapshot.self.alive) {
@@ -2747,15 +3127,19 @@
     }[ch]));
   }
 
-  // Send player inputs to server at 30Hz (MP only)
+  // Send player inputs to server at 30Hz (Online MP & Online Co-op Story)
   setInterval(() => {
-    if (!socket || !socket.connected || gameMode !== 'mp' || !inGame || !latestSnapshot || !latestSnapshot.self || !latestSnapshot.self.alive) return;
+    if (!socket || !socket.connected || !inGame || !latestSnapshot || !latestSnapshot.self || !latestSnapshot.self.alive) return;
+    if (gameMode !== 'mp' && gameMode !== 'coop') return;
     const selfNode = renderer.shipNodes.get(selfId);
     const selfPos = selfNode
       ? { x: selfNode.container.x, y: selfNode.container.y }
       : { x: latestSnapshot.self.x, y: latestSnapshot.self.y };
-    const input = controls.getInput(selfPos, renderer);
-    socket.emit('input', input);
+    const blocked = baseModalOpen || invOpen || shopOpen;
+    const input = blocked
+      ? { ax: 0, ay: 0, angle: latestSnapshot.self.angle || 0, firing: false, sprinting: false }
+      : controls.getInput(selfPos, renderer);
+    socket.emit(gameMode === 'coop' ? 'coopInput' : 'input', input);
   }, 1000 / 30);
 
   // On native Android app, default to offline-ready Solo Expedition & enable touch UI immediately

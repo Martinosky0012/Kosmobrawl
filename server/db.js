@@ -62,6 +62,7 @@ function sanitizeSavePayload(raw, CONFIG) {
   const validColors = new Set((CONFIG.SHIP.COLORS || []).map((c) => c.id));
   const validItems = new Set(Object.keys(SP.ITEMS || {}));
   const validMilestones = new Set(Object.keys(SP.MILESTONES || {}));
+  const validBosses = new Set(Object.keys(SP.BOSSES || {}));
 
   const ownedWeapons = Array.isArray(raw.ownedWeapons)
     ? Array.from(new Set(['pulse', ...raw.ownedWeapons.filter((id) => Boolean(allWeapons[id]))]))
@@ -182,6 +183,10 @@ function sanitizeSavePayload(raw, CONFIG) {
     }
   }
 
+  const defeatedBosses = Array.isArray(raw.defeatedBosses)
+    ? Array.from(new Set(raw.defeatedBosses.filter((id) => validBosses.has(id))))
+    : [];
+
   return {
     name: String(raw.name || 'PILOT').replace(/[^\w\s\-]/g, '').trim().slice(0, 16) || 'PILOT',
     colorId: validColors.has(raw.colorId) ? raw.colorId : 'ember',
@@ -203,13 +208,14 @@ function sanitizeSavePayload(raw, CONFIG) {
     inventory,
     quantumBag,
     unlockedMaps,
+    defeatedBosses,
     currentMapId,
     stats,
     unlockedMilestones,
     missionsByMap,
     missionSeqByMap,
     contractStreak: clampInt(raw.contractStreak, 0, 9999, 0),
-    version: 4,
+    version: 5,
     updatedAt: Date.now()
   };
 }

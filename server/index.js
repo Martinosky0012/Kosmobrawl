@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 
 const CONFIG = require('../shared/config');
 const GameWorld = require('./gameWorld');
+const CoopStoryManager = require('./coopWorld');
 const { KosmoDatabase } = require('./db');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -153,6 +154,12 @@ app.get('/api/sp/leaderboard', (req, res) => {
 });
 
 const world = new GameWorld();
+const coopStory = new CoopStoryManager(db, (recipientIds, invitePayload) => {
+  for (const sid of recipientIds) {
+    const sock = io.sockets.sockets.get(sid);
+    if (sock) sock.emit('coopBossInvite', invitePayload);
+  }
+});
 
 io.on('connection', (socket) => {
   console.log(`[KOSMOBRAWL] Socket connected: ${socket.id}`);
@@ -161,6 +168,7 @@ io.on('connection', (socket) => {
   socket.emit('state', world.getSnapshotFor(socket.id));
 
   socket.on('join', (payload = {}, ack) => {
+    coopStory.removePilot(socket.id);
     const existing = world.players.get(socket.id);
     if (existing) {
       world.removePlayer(socket.id);
@@ -174,6 +182,53 @@ io.on('connection', (socket) => {
       ack({ ok: true, id: player.id });
     }
     socket.emit('state', world.getSnapshotFor(socket.id));
+  });
+
+  // ==================== ONLINE CO-OP STORY MODE ====================
+  socket.on('coopJoin', (payload = {}, ack) => {
+    world.removePlayer(socket.id);
+    let userId = null;
+    if (payload.token) {
+      const user = db.getUserByToken(String(payload.token));
+      if (user) userId = user.id;
+    }
+    const pilot = coopStory.addPilot(socket.id, {
+      name: payload.name,
+      colorId: payload.colorId,
+      userId,
+      savedData: payload.localSave || null,
+      onSaveSync: (savePayload) => {
+        socket.emit('coopSaveSync', savePayload);
+      }
+    });
+    if (typeof ack === 'function') {
+      ack({
+        ok: true,
+        id: pilot.id,
+        cloudLinked: Boolean(userId),
+        save: pilot.sp.serializeProgress()
+      });
+    }
+    socket.emit('coopState', coopStory.getSnapshotFor(socket.id));
+  });
+
+  socket.on('coopInput', (input) => {
+    coopStory.setPilotInput(socket.id, input);
+  });
+
+  socket.on('coopAction', (payload, ack) => {
+    const res = coopStory.handleAction(socket.id, payload || {});
+    if (typeof ack === 'function') ack(res);
+  });
+
+  socket.on('coopJoinBoss', (arenaId, ack) => {
+    const res = coopStory.joinBossArena(socket.id, String(arenaId || ''));
+    if (typeof ack === 'function') ack(res);
+  });
+
+  socket.on('coopLeave', (ack) => {
+    coopStory.removePilot(socket.id);
+    if (typeof ack === 'function') ack({ ok: true });
   });
 
   socket.on('input', (input) => {
@@ -221,8 +276,14 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack(res);
   });
 
+  socket.on('useAbility', (abilityId, ack) => {
+    const res = world.useAbility(socket.id, abilityId);
+    if (typeof ack === 'function') ack(res);
+  });
+
   socket.on('disconnect', () => {
     world.removePlayer(socket.id);
+    coopStory.removePilot(socket.id);
     console.log(`[KOSMOBRAWL] Socket disconnected: ${socket.id}`);
   });
 });
@@ -238,13 +299,22 @@ setInterval(() => {
   lastTime = now;
 
   world.update(dt);
+  coopStory.update(dt);
   tickCount++;
 
   // Emit state every tick (30Hz) when events occur, or at 20Hz smooth cadence
   const shouldBroadcast = world.events.length > 0 || tickCount % 1 === 0;
   if (shouldBroadcast) {
     for (const [socketId, socket] of io.sockets.sockets) {
-      socket.emit('state', world.getSnapshotFor(socketId));
+      if (coopStory.pilots.has(socketId)) {
+        const cSnap = coopStory.getSnapshotFor(socketId);
+        if (cSnap) socket.emit('coopState', cSnap);
+      } else if (world.players.has(socketId)) {
+        socket.emit('state', world.getSnapshotFor(socketId));
+      } else {
+        // Spectator on title screen
+        socket.emit('state', world.getSnapshotFor(socketId));
+      }
     }
   }
 }, tickMs);
