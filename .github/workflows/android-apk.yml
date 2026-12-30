@@ -42,7 +42,7 @@ jobs:
       - name: Patch AndroidManifest and version
         env:
           ANDROID_VERSION_CODE: ${{ github.run_number }}
-          ANDROID_VERSION_NAME: 0.3.${{ github.run_number }}
+          ANDROID_VERSION_NAME: 0.7.${{ github.run_number }}
         run: node scripts/patch-android-project.js
 
       - name: Cache persistent debug keystore
@@ -57,8 +57,8 @@ jobs:
         run: |
           mkdir -p ~/.android
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
-            echo "Restored keystore from ANDROID_KEYSTORE_BASE64 secret."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+            echo "Restored persistent keystore from ANDROID_KEYSTORE_BASE64 secret."
           fi
 
       - name: Accept Android SDK licenses
@@ -77,8 +77,7 @@ jobs:
       - name: Prepare APK artifacts
         run: |
           mkdir -p dist-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/Kosmobrawl-v0.3.${{ github.run_number }}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/Kosmobrawl-latest.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/Kosmobrawl-v0.7.${{ github.run_number }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -89,11 +88,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.${{ github.run_number }}
-          name: Kosmobrawl v0.3.${{ github.run_number }} (Android APK)
+          tag_name: v0.7.${{ github.run_number }}
+          name: Kosmobrawl v0.7.${{ github.run_number }} (Android APK)
           body: |
             Automated Android APK build from commit `${{ github.sha }}`.
 
-            Install **`Kosmobrawl-latest.apk`** directly on your Android phone, or add `https://github.com/Martinosky0012/Kosmobrawl` to **Obtainium** for 1-tap in-place updates (Solo saves are preserved between builds).
+            Install **`Kosmobrawl-v0.7.${{ github.run_number }}.apk`** directly on your Android phone, or add `https://github.com/Martinosky0012/Kosmobrawl` to **Obtainium** for 1-tap in-place updates.
           files: dist-apk/*.apk
           make_latest: true
